@@ -21,7 +21,8 @@ export const integrationSpecs: IntegrationSpec[] = [
     envVars: [
       {
         name: "LOVABLE_API_KEY",
-        description: "Chave do provedor de IA incluído na plataforma (configurada automaticamente).",
+        description:
+          "Chave do provedor de IA incluído na plataforma (configurada automaticamente).",
       },
       {
         name: "OPENAI_API_KEY",
@@ -36,10 +37,25 @@ export const integrationSpecs: IntegrationSpec[] = [
     name: "WhatsApp Business API",
     purpose: "Recebe e envia mensagens reais dos seus clientes.",
     envVars: [
-      { name: "WHATSAPP_ACCESS_TOKEN", description: "Token permanente da conta do WhatsApp Business." },
+      {
+        name: "WHATSAPP_ACCESS_TOKEN",
+        description: "Token permanente da conta do WhatsApp Business.",
+      },
       { name: "WHATSAPP_PHONE_NUMBER_ID", description: "Identificador do número emissor." },
-      { name: "WHATSAPP_VERIFY_TOKEN", description: "Token usado para validar o webhook de entrada." },
-      { name: "WHATSAPP_APP_SECRET", description: "Segredo do app, usado para conferir a assinatura das mensagens." },
+      {
+        name: "WHATSAPP_VERIFY_TOKEN",
+        description: "Token usado para validar o webhook de entrada.",
+      },
+      {
+        name: "WHATSAPP_APP_SECRET",
+        description: "Segredo do app, usado para conferir a assinatura das mensagens.",
+      },
+      {
+        name: "WHATSAPP_ORGANIZATION_ID",
+        description:
+          "Opcional. UUID da organização que receberá eventos quando houver mais de uma conexão.",
+        optional: true,
+      },
     ],
     docs: "Endpoint de webhook já disponível em /api/public/webhooks/whatsapp.",
   },
@@ -48,11 +64,27 @@ export const integrationSpecs: IntegrationSpec[] = [
     name: "Cakto (pagamentos)",
     purpose: "Processa a assinatura recorrente e envia os eventos de cobrança.",
     envVars: [
-      { name: "CAKTO_API_KEY", description: "Chave da API usada para criar o checkout da assinatura." },
-      { name: "CAKTO_WEBHOOK_SECRET", description: "Segredo usado para validar a assinatura do webhook." },
+      {
+        name: "CAKTO_API_KEY",
+        description: "Chave da API usada para criar o checkout da assinatura.",
+      },
+      {
+        name: "CAKTO_WEBHOOK_SECRET",
+        description: "Segredo usado para validar a assinatura do webhook.",
+      },
       {
         name: "CAKTO_CHECKOUT_BASE_URL",
         description: "Endereço base do checkout, quando diferente do padrão.",
+        optional: true,
+      },
+      {
+        name: "CAKTO_CHECKOUT_PATH",
+        description: "Caminho da API de checkout, quando diferente de /checkouts.",
+        optional: true,
+      },
+      {
+        name: "CAKTO_WEBHOOK_SIGNATURE_HEADER",
+        description: "Nome do header da assinatura, quando diferente de x-cakto-signature.",
         optional: true,
       },
     ],

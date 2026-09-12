@@ -82,7 +82,10 @@ export const sendSimulatedMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => sendSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const { supabase, organizationId } = { supabase: context.supabase, organizationId: data.organizationId };
+    const { supabase, organizationId } = {
+      supabase: context.supabase,
+      organizationId: data.organizationId,
+    };
 
     const { data: conversation } = await supabase
       .from("conversations")
@@ -108,29 +111,46 @@ export const sendSimulatedMessage = createServerFn({ method: "POST" })
       return { status: "human" as const, reply: null };
     }
 
-    const [agentRes, businessRes, productsRes, knowledgeRes, orgRes, historyRes] = await Promise.all([
-      supabase.from("ai_agents").select("*").eq("organization_id", organizationId).limit(1).maybeSingle(),
-      supabase.from("business_profiles").select("*").eq("organization_id", organizationId).maybeSingle(),
-      supabase
-        .from("products")
-        .select("name, description, price_cents, promo_price_cents, payment_link, is_available, category")
-        .eq("organization_id", organizationId)
-        .eq("status", "active")
-        .limit(50),
-      supabase.from("knowledge_entries").select("title, content").eq("organization_id", organizationId).limit(50),
-      supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
-      supabase
-        .from("conversation_messages")
-        .select("author, content")
-        .eq("conversation_id", data.conversationId)
-        .order("created_at")
-        .limit(30),
-    ]);
+    const [agentRes, businessRes, productsRes, knowledgeRes, orgRes, historyRes] =
+      await Promise.all([
+        supabase
+          .from("ai_agents")
+          .select("*")
+          .eq("organization_id", organizationId)
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("business_profiles")
+          .select("*")
+          .eq("organization_id", organizationId)
+          .maybeSingle(),
+        supabase
+          .from("products")
+          .select(
+            "name, description, price_cents, promo_price_cents, payment_link, is_available, category",
+          )
+          .eq("organization_id", organizationId)
+          .eq("status", "active")
+          .limit(50),
+        supabase
+          .from("knowledge_entries")
+          .select("title, content")
+          .eq("organization_id", organizationId)
+          .limit(50),
+        supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
+        supabase
+          .from("conversation_messages")
+          .select("author, content")
+          .eq("conversation_id", data.conversationId)
+          .order("created_at")
+          .limit(30),
+      ]);
 
     if (!agentRes.data) throw new Error("Configure seu vendedor antes de testar.");
 
     const { buildSystemPrompt } = await import("@/lib/ai/prompt.server");
-    const { generateReply, AIProviderNotConfiguredError } = await import("@/lib/ai/provider.server");
+    const { generateReply, AIProviderNotConfiguredError } =
+      await import("@/lib/ai/provider.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const system = buildSystemPrompt({
@@ -157,9 +177,9 @@ export const sendSimulatedMessage = createServerFn({ method: "POST" })
         content: result.text,
         is_simulated: conversation.is_simulation,
       });
-      await supabaseAdmin.from("usage_records").insert([
-        { organization_id: organizationId, metric: "ai_respostas", quantity: 1 },
-      ]);
+      await supabaseAdmin
+        .from("usage_records")
+        .insert([{ organization_id: organizationId, metric: "ai_respostas", quantity: 1 }]);
 
       return { status: "ok" as const, reply: result.text };
     } catch (error) {
@@ -168,7 +188,9 @@ export const sendSimulatedMessage = createServerFn({ method: "POST" })
         organization_id: organizationId,
         integration: "ai",
         level: "error",
-        message: notConfigured ? "Provedor de IA não configurado" : String((error as Error).message),
+        message: notConfigured
+          ? "Provedor de IA não configurado"
+          : String((error as Error).message),
       });
       throw new Error(
         notConfigured
@@ -205,23 +227,31 @@ export const sendHumanMessage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: conversation } = await context.supabase
       .from("conversations")
-      .select("is_simulation, channel")
+      .select("is_simulation, channel, leads(phone)")
       .eq("id", data.conversationId)
       .eq("organization_id", data.organizationId)
       .maybeSingle();
     if (!conversation) throw new Error("Conversa não encontrada.");
     if (!conversation.is_simulation) {
-      throw new Error(
-        "O envio para o WhatsApp real ainda não está disponível: a integração não está conectada.",
-      );
+      const phone = Array.isArray(conversation.leads)
+        ? conversation.leads[0]?.phone
+        : conversation.leads?.phone;
+      if (!phone) throw new Error("Este lead não possui telefone para receber a mensagem.");
+      const { sendWhatsAppText } = await import("@/lib/whatsapp.server");
+      await sendWhatsAppText(phone, data.message);
     }
     const { error } = await context.supabase.from("conversation_messages").insert({
       organization_id: data.organizationId,
       conversation_id: data.conversationId,
       author: "human",
       content: data.message,
-      is_simulated: true,
+      is_simulated: conversation.is_simulation,
     });
     if (error) throw new Error("Não conseguimos enviar a mensagem.");
+    await context.supabase
+      .from("conversations")
+      .update({ last_message_at: new Date().toISOString() })
+      .eq("id", data.conversationId)
+      .eq("organization_id", data.organizationId);
     return { ok: true };
   });

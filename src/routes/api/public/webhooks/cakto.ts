@@ -18,9 +18,14 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
         }
 
         const body = await request.text();
-        const signature = request.headers.get("x-cakto-signature") ?? "";
+        const signatureHeader =
+          process.env["CAKTO_WEBHOOK_SIGNATURE_HEADER"] ?? "x-cakto-signature";
+        const signature = request.headers.get(signatureHeader) ?? "";
         const expected = createHmac("sha256", secret).update(body).digest("hex");
-        const received = Buffer.from(signature);
+        const normalizedSignature = signature.startsWith("sha256=")
+          ? signature.slice(7)
+          : signature;
+        const received = Buffer.from(normalizedSignature);
         const digest = Buffer.from(expected);
         if (received.length !== digest.length || !timingSafeEqual(received, digest)) {
           return new Response("Invalid signature", { status: 401 });
@@ -31,10 +36,15 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
         let payload: {
           event?: string;
           reference?: string;
+          organization_id?: string;
           subscription_id?: string;
+          id?: string;
           customer_id?: string;
+          customer?: { id?: string };
           plan?: string;
+          plan_code?: string;
           period_end?: string;
+          current_period_end?: string;
         };
         try {
           payload = JSON.parse(body);
@@ -42,7 +52,7 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
           return new Response("Invalid payload", { status: 400 });
         }
 
-        const organizationId = payload.reference ?? null;
+        const organizationId = payload.reference ?? payload.organization_id ?? null;
         const eventType = payload.event ?? "unknown";
 
         const statusByEvent: Record<string, string> = {
@@ -52,7 +62,9 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
           "payment.approved": "active",
           "payment.pending": "payment_pending",
           "payment.failed": "past_due",
+          "subscription.payment_failed": "past_due",
           "subscription.canceled": "canceled",
+          "subscription.cancelled": "canceled",
           "subscription.expired": "expired",
           "subscription.suspended": "suspended",
         };
@@ -60,24 +72,29 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
 
         try {
           if (organizationId && nextStatus) {
-            await supabaseAdmin
+            const planCode = payload.plan ?? payload.plan_code;
+            const subscriptionId = payload.subscription_id ?? payload.id;
+            const customerId = payload.customer_id ?? payload.customer?.id;
+            const periodEnd = payload.period_end ?? payload.current_period_end;
+            const { error } = await supabaseAdmin
               .from("subscriptions")
               .update({
                 status: nextStatus as never,
-                ...(payload.plan ? { plan_code: payload.plan } : {}),
-                ...(payload.subscription_id ? { provider_subscription_id: payload.subscription_id } : {}),
-                ...(payload.customer_id ? { provider_customer_id: payload.customer_id } : {}),
-                ...(payload.period_end ? { current_period_end: payload.period_end } : {}),
+                ...(planCode ? { plan_code: planCode } : {}),
+                ...(subscriptionId ? { provider_subscription_id: subscriptionId } : {}),
+                ...(customerId ? { provider_customer_id: customerId } : {}),
+                ...(periodEnd ? { current_period_end: periodEnd } : {}),
                 updated_at: new Date().toISOString(),
               })
               .eq("organization_id", organizationId);
+            if (error) throw error;
           }
 
           await supabaseAdmin.from("billing_events").insert({
             organization_id: organizationId,
             provider: "cakto",
             event_type: eventType,
-            external_id: payload.subscription_id ?? null,
+            external_id: payload.subscription_id ?? payload.id ?? null,
             status: nextStatus ? "processed" : "ignored",
             payload: payload as never,
           });
