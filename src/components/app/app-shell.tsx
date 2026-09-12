@@ -1,0 +1,156 @@
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  BarChart3,
+  Bot,
+  CreditCard,
+  LayoutDashboard,
+  LogOut,
+  MessageSquare,
+  MoreHorizontal,
+  Package,
+  Settings,
+  Users,
+  Workflow,
+} from "lucide-react";
+import type { ReactNode } from "react";
+
+import { BrandMark } from "@/components/brand-mark";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard };
+
+const navItems: NavItem[] = [
+  { to: "/app", label: "Início", icon: LayoutDashboard },
+  { to: "/app/conversas", label: "Conversas", icon: MessageSquare },
+  { to: "/app/leads", label: "Leads", icon: Users },
+  { to: "/app/produtos", label: "Produtos", icon: Package },
+  { to: "/app/vendedor", label: "Vendedor IA", icon: Bot },
+  { to: "/app/automacoes", label: "Automações", icon: Workflow },
+  { to: "/app/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/app/assinatura", label: "Assinatura", icon: CreditCard },
+  { to: "/app/configuracoes", label: "Configurações", icon: Settings },
+];
+
+const mobileItems = navItems.slice(0, 4);
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const isActive = (to: string) => (to === "/app" ? pathname === "/app" : pathname.startsWith(to));
+
+  async function signOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/entrar", replace: true });
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-border bg-card px-3 py-4 lg:flex">
+        <Link to="/app" className="px-2 py-1">
+          <BrandMark />
+        </Link>
+        <nav className="mt-6 flex-1 space-y-1" aria-label="Navegação principal">
+          {navItems.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                isActive(item.to)
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <item.icon className="size-4" aria-hidden />
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+          <ThemeToggle />
+          <Button variant="ghost" size="sm" onClick={signOut}>
+            <LogOut className="size-4" aria-hidden />
+            Sair
+          </Button>
+        </div>
+      </aside>
+
+      <div className="lg:pl-60">
+        <header className="flex items-center justify-between border-b border-border bg-card px-4 py-3 lg:hidden">
+          <Link to="/app">
+            <BrandMark />
+          </Link>
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Mais opções">
+                  <MoreHorizontal className="size-5" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {navItems.slice(4).map((item) => (
+                  <DropdownMenuItem key={item.to} asChild>
+                    <Link to={item.to}>{item.label}</Link>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuItem onSelect={() => void signOut()}>Sair</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </header>
+
+        <main className="px-4 pb-24 pt-6 lg:px-8 lg:pb-12">
+          <div className="mx-auto w-full max-w-6xl">{children}</div>
+        </main>
+      </div>
+
+      <nav
+        aria-label="Navegação principal"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-card lg:hidden"
+      >
+        {mobileItems.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            className={cn(
+              "flex flex-col items-center gap-1 py-2 text-[11px] font-medium",
+              isActive(item.to) ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            <item.icon className="size-5" aria-hidden />
+            {item.label}
+          </Link>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger className="flex flex-col items-center gap-1 py-2 text-[11px] font-medium text-muted-foreground">
+            <MoreHorizontal className="size-5" aria-hidden />
+            Mais
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top">
+            {navItems.slice(4).map((item) => (
+              <DropdownMenuItem key={item.to} asChild>
+                <Link to={item.to}>{item.label}</Link>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem onSelect={() => void signOut()}>Sair</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </nav>
+    </div>
+  );
+}
