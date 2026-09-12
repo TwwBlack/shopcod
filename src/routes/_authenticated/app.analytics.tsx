@@ -1,0 +1,95 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+
+import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
+import { useWorkspace } from "@/hooks/use-workspace";
+import { getAnalytics } from "@/lib/analytics.functions";
+
+export const Route = createFileRoute("/_authenticated/app/analytics")({
+  component: AnalyticsPage,
+});
+
+const ranges = [
+  { value: 1, label: "Hoje" },
+  { value: 7, label: "7 dias" },
+  { value: 30, label: "30 dias" },
+  { value: 90, label: "90 dias" },
+];
+
+function AnalyticsPage() {
+  const { data: workspace } = useWorkspace();
+  const organizationId = workspace?.organization?.id;
+  const fetchAnalytics = useServerFn(getAnalytics);
+  const [days, setDays] = useState(30);
+
+  const analytics = useQuery({
+    queryKey: ["analytics", organizationId, days],
+    enabled: Boolean(organizationId),
+    queryFn: () => fetchAnalytics({ data: { organizationId: organizationId!, days } }),
+  });
+
+  return (
+    <div>
+      <PageHeader
+        title="Analytics"
+        description="O que seu vendedor produziu no período escolhido."
+      />
+
+      <div className="mb-5 inline-flex rounded-lg border border-border p-1">
+        {ranges.map((range) => (
+          <button
+            key={range.value}
+            type="button"
+            onClick={() => setDays(range.value)}
+            aria-pressed={days === range.value}
+            className={`rounded-md px-3 py-1.5 text-sm ${
+              days === range.value ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+            }`}
+          >
+            {range.label}
+          </button>
+        ))}
+      </div>
+
+      {analytics.isLoading ? (
+        <LoadingState rows={2} />
+      ) : analytics.isError ? (
+        <ErrorState
+          title="Não conseguimos carregar seus números agora."
+          onRetry={() => void analytics.refetch()}
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Leads atendidos", value: analytics.data!.leadsAtendidos },
+              { label: "Conversas", value: analytics.data!.conversas },
+              { label: "Leads quentes", value: analytics.data!.leadsQuentes },
+              { label: "Clientes", value: analytics.data!.clientes },
+              { label: "Atendimentos automatizados", value: analytics.data!.automatizados },
+              { label: "Simulações", value: analytics.data!.simulacoes },
+              { label: "Respostas da IA", value: analytics.data!.respostasIA },
+              {
+                label: "Taxa de conversão",
+                value: `${analytics.data!.taxaConversao}%`,
+              },
+            ].map((metric) => (
+              <div key={metric.label} className="rounded-xl border border-border bg-card p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {metric.label}
+                </p>
+                <p className="mt-2 text-2xl font-semibold">{metric.value}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-6 text-xs text-muted-foreground">
+            Todos os números vêm dos dados reais da sua conta. Nada aqui é estimado ou simulado —
+            conversas de teste aparecem separadas.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
