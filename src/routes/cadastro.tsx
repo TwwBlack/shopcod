@@ -1,0 +1,173 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
+import { z } from "zod";
+
+import { AuthShell } from "@/components/auth/auth-shell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
+import { trackEvent } from "@/lib/analytics";
+
+const searchSchema = z.object({ plano: z.string().optional() });
+
+export const Route = createFileRoute("/cadastro")({
+  validateSearch: searchSchema,
+  head: () => ({
+    meta: [
+      { title: "Criar conta grátis — Vendra" },
+      {
+        name: "description",
+        content: "Crie sua conta Vendra e configure seu vendedor de IA em poucos minutos.",
+      },
+      { property: "og:title", content: "Criar conta grátis — Vendra" },
+      { property: "og:description", content: "Teste o Vendra por 7 dias." },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: Cadastro,
+});
+
+function Cadastro() {
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (password.length < 8) {
+      toast.error("Use uma senha com pelo menos 8 caracteres.");
+      return;
+    }
+    setLoading(true);
+    void trackEvent({ data: { name: "signup_started" } });
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: window.location.origin, data: { full_name: name } },
+    });
+    setLoading(false);
+    if (error) {
+      toast.error(
+        error.message.toLowerCase().includes("registered")
+          ? "Já existe uma conta com esse e-mail."
+          : "Não conseguimos criar sua conta agora. Tente novamente.",
+      );
+      return;
+    }
+    void trackEvent({ data: { name: "signup_completed" } });
+    if (data.session) {
+      navigate({ to: "/app", replace: true });
+      return;
+    }
+    setSent(true);
+  }
+
+  async function handleGoogle() {
+    void trackEvent({ data: { name: "signup_started" } });
+    const result = await lovable.auth.signInWithOAuth("google", {
+      redirect_uri: window.location.origin,
+    });
+    if (result.error) {
+      toast.error("Não conseguimos criar sua conta com o Google agora. Tente novamente.");
+      return;
+    }
+    if (result.redirected) return;
+    navigate({ to: "/app", replace: true });
+  }
+
+  if (sent) {
+    return (
+      <AuthShell
+        title="Confirme seu e-mail"
+        description={`Enviamos um link de confirmação para ${email}. Abra o e-mail para ativar sua conta e começar o teste grátis.`}
+      >
+        <p className="text-sm text-muted-foreground">
+          Não recebeu? Verifique a caixa de spam ou tente criar a conta novamente em alguns minutos.
+        </p>
+        <Button asChild variant="outline" className="mt-5 w-full">
+          <Link to="/entrar">Ir para o login</Link>
+        </Button>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell
+      title="Criar conta grátis"
+      description="7 dias de teste. Sem cartão para começar."
+      footer={
+        <p>
+          Já tem conta?{" "}
+          <Link to="/entrar" className="font-medium text-primary underline-offset-4 hover:underline">
+            Entrar
+          </Link>
+        </p>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="nome">Seu nome</Label>
+          <Input
+            id="nome"
+            autoComplete="name"
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="email">E-mail</Label>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="senha">Senha</Label>
+          <Input
+            id="senha"
+            type="password"
+            autoComplete="new-password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
+        </div>
+        <Button type="submit" className="w-full" disabled={loading}>
+          {loading ? "Criando conta..." : "Começar grátis"}
+        </Button>
+      </form>
+
+      <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+        <span className="h-px flex-1 bg-border" /> ou <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <Button type="button" variant="outline" className="w-full" onClick={handleGoogle}>
+        Continuar com Google
+      </Button>
+
+      <p className="mt-5 text-xs text-muted-foreground">
+        Ao criar a conta você concorda com os{" "}
+        <Link to="/termos" className="underline underline-offset-4">
+          Termos de uso
+        </Link>{" "}
+        e a{" "}
+        <Link to="/privacidade" className="underline underline-offset-4">
+          Política de privacidade
+        </Link>
+        .
+      </p>
+    </AuthShell>
+  );
+}
