@@ -33,13 +33,35 @@ export const Route = createFileRoute("/api/public/webhooks/whatsapp")({
           return new Response("Invalid signature", { status: 401 });
         }
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        await supabaseAdmin.from("integration_logs").insert({
-          integration: "whatsapp",
-          level: "info",
-          message: "Evento recebido do WhatsApp",
-          context: { size: body.length } as never,
-        });
+        let payload: unknown;
+        try {
+          payload = JSON.parse(body);
+        } catch {
+          return new Response("Invalid payload", { status: 400 });
+        }
+
+        try {
+          const { processWhatsAppWebhook } = await import("@/lib/whatsapp.server");
+          const result = await processWhatsAppWebhook(
+            payload as Parameters<typeof processWhatsAppWebhook>[0],
+          );
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          await supabaseAdmin.from("integration_logs").insert({
+            integration: "whatsapp",
+            level: "info",
+            message: "Evento processado do WhatsApp",
+            context: { size: body.length, processed: result.processed } as never,
+          });
+        } catch (error) {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          await supabaseAdmin.from("integration_logs").insert({
+            integration: "whatsapp",
+            level: "error",
+            message: String((error as Error).message),
+            context: { size: body.length } as never,
+          });
+          return new Response("Processing error", { status: 500 });
+        }
 
         return new Response(JSON.stringify({ received: true }), {
           headers: { "Content-Type": "application/json" },

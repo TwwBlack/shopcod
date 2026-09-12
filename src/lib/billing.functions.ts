@@ -35,7 +35,11 @@ export const getSubscription = createServerFn({ method: "GET" })
       subscription: subscription.data,
       plans: plans.data ?? [],
       events: events.data ?? [],
-      provider: { configured: missing.length === 0, provider: "cakto", missing } as BillingProviderStatus,
+      provider: {
+        configured: missing.length === 0,
+        provider: "cakto",
+        missing,
+      } as BillingProviderStatus,
     };
   });
 
@@ -81,11 +85,14 @@ export const startCheckout = createServerFn({ method: "POST" })
 
     const base = process.env["CAKTO_CHECKOUT_BASE_URL"] ?? "https://api.cakto.com.br/v1";
     try {
-      const response = await fetch(`${base}/checkouts`, {
+      const checkoutPath = process.env["CAKTO_CHECKOUT_PATH"] ?? "/checkouts";
+      const endpoint = `${base.replace(/\/$/, "")}/${checkoutPath.replace(/^\//, "")}`;
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           plan: data.planCode,
+          plan_code: data.planCode,
           billing_period: data.period,
           reference: data.organizationId,
         }),
