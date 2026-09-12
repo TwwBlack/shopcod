@@ -243,10 +243,14 @@ export const saveBusinessProfile = createServerFn({ method: "POST" })
     if (name) {
       await context.supabase.from("organizations").update({ name }).eq("id", organizationId);
     }
+    const payload: Record<string, string> = {};
+    for (const [key, value] of Object.entries(fields)) {
+      if (typeof value === "string") payload[key] = value;
+    }
     const { error } = await context.supabase
       .from("business_profiles")
       .upsert(
-        { organization_id: organizationId, ...fields, updated_at: new Date().toISOString() },
+        { organization_id: organizationId, ...payload, updated_at: new Date().toISOString() },
         { onConflict: "organization_id" },
       );
     if (error) throw new Error("Não conseguimos salvar as informações do negócio.");
