@@ -26,6 +26,8 @@ import { Route as TermosRouteImport } from './routes/termos'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedAppIndexRouteImport } from './routes/_authenticated/app.index'
+import { Route as AuthenticatedAppConversasRouteImport } from './routes/_authenticated/app.conversas'
+import { Route as AuthenticatedAppLeadsRouteImport } from './routes/_authenticated/app.leads'
 import { Route as AuthenticatedAppProdutosRouteImport } from './routes/_authenticated/app.produtos'
 import { Route as AuthenticatedAppVendedorRouteImport } from './routes/_authenticated/app.vendedor'
 
@@ -113,6 +115,17 @@ const AuthenticatedAppIndexRoute = AuthenticatedAppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppConversasRoute =
+  AuthenticatedAppConversasRouteImport.update({
+    id: '/conversas',
+    path: '/conversas',
+    getParentRoute: () => AuthenticatedAppRoute,
+  } as any)
+const AuthenticatedAppLeadsRoute = AuthenticatedAppLeadsRouteImport.update({
+  id: '/leads',
+  path: '/leads',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppProdutosRoute =
   AuthenticatedAppProdutosRouteImport.update({
     id: '/produtos',
@@ -142,6 +155,8 @@ export interface FileRoutesByFullPath {
   '/termos': typeof TermosRoute
   '/app': typeof AuthenticatedAppRouteWithChildren
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/app/conversas': typeof AuthenticatedAppConversasRoute
+  '/app/leads': typeof AuthenticatedAppLeadsRoute
   '/app/produtos': typeof AuthenticatedAppProdutosRoute
   '/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/app/': typeof AuthenticatedAppIndexRoute
@@ -161,6 +176,8 @@ export interface FileRoutesByTo {
   '/redefinir-senha': typeof RedefinirSenhaRoute
   '/termos': typeof TermosRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
+  '/app/conversas': typeof AuthenticatedAppConversasRoute
+  '/app/leads': typeof AuthenticatedAppLeadsRoute
   '/app/produtos': typeof AuthenticatedAppProdutosRoute
   '/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/app': typeof AuthenticatedAppIndexRoute
@@ -183,6 +200,8 @@ export interface FileRoutesById {
   '/termos': typeof TermosRoute
   '/_authenticated/app': typeof AuthenticatedAppRouteWithChildren
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
+  '/_authenticated/app/conversas': typeof AuthenticatedAppConversasRoute
+  '/_authenticated/app/leads': typeof AuthenticatedAppLeadsRoute
   '/_authenticated/app/produtos': typeof AuthenticatedAppProdutosRoute
   '/_authenticated/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
@@ -205,6 +224,8 @@ export interface FileRouteTypes {
     | '/termos'
     | '/app'
     | '/onboarding'
+    | '/app/conversas'
+    | '/app/leads'
     | '/app/produtos'
     | '/app/vendedor'
     | '/app/'
@@ -224,6 +245,8 @@ export interface FileRouteTypes {
     | '/redefinir-senha'
     | '/termos'
     | '/onboarding'
+    | '/app/conversas'
+    | '/app/leads'
     | '/app/produtos'
     | '/app/vendedor'
     | '/app'
@@ -245,6 +268,8 @@ export interface FileRouteTypes {
     | '/termos'
     | '/_authenticated/app'
     | '/_authenticated/onboarding'
+    | '/_authenticated/app/conversas'
+    | '/_authenticated/app/leads'
     | '/_authenticated/app/produtos'
     | '/_authenticated/app/vendedor'
     | '/_authenticated/app/'
@@ -388,6 +413,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppIndexRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/conversas': {
+      id: '/_authenticated/app/conversas'
+      path: '/conversas'
+      fullPath: '/app/conversas'
+      preLoaderRoute: typeof AuthenticatedAppConversasRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/leads': {
+      id: '/_authenticated/app/leads'
+      path: '/leads'
+      fullPath: '/app/leads'
+      preLoaderRoute: typeof AuthenticatedAppLeadsRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/produtos': {
       id: '/_authenticated/app/produtos'
       path: '/produtos'
@@ -406,12 +445,16 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedAppRouteChildren {
+  AuthenticatedAppConversasRoute: typeof AuthenticatedAppConversasRoute
+  AuthenticatedAppLeadsRoute: typeof AuthenticatedAppLeadsRoute
   AuthenticatedAppProdutosRoute: typeof AuthenticatedAppProdutosRoute
   AuthenticatedAppVendedorRoute: typeof AuthenticatedAppVendedorRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
 }
 
 const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
+  AuthenticatedAppConversasRoute: AuthenticatedAppConversasRoute,
+  AuthenticatedAppLeadsRoute: AuthenticatedAppLeadsRoute,
   AuthenticatedAppProdutosRoute: AuthenticatedAppProdutosRoute,
   AuthenticatedAppVendedorRoute: AuthenticatedAppVendedorRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,
