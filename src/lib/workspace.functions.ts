@@ -150,25 +150,29 @@ export const bootstrapOrganization = createServerFn({ method: "POST" })
       .maybeSingle();
     if (existing) return { organizationId: existing.organization_id, created: false };
 
-    const { data: org, error } = await supabase
+    // Creation runs with elevated access because the caller has no membership row yet,
+    // so the tenant policies would hide the organization it is creating for itself.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: org, error } = await supabaseAdmin
       .from("organizations")
       .insert({ name: data.businessName, owner_id: userId, onboarding_step: 2 })
       .select("id")
       .single();
     if (error || !org) throw new Error("Não conseguimos criar sua empresa agora.");
 
-    const { error: memberError } = await supabase
+    const { error: memberError } = await supabaseAdmin
       .from("organization_members")
       .insert({ organization_id: org.id, user_id: userId, role: "owner" });
     if (memberError) throw new Error("Não conseguimos vincular sua conta à empresa.");
 
-    await supabase.from("business_profiles").insert({
+    await supabaseAdmin.from("business_profiles").insert({
       organization_id: org.id,
       category: data.category,
       what_we_sell: data.whatWeSell,
     });
 
-    await supabase.from("ai_agents").insert({
+    await supabaseAdmin.from("ai_agents").insert({
       organization_id: org.id,
       name: "Ana",
       role_title: "Vendedora virtual",
@@ -176,7 +180,6 @@ export const bootstrapOrganization = createServerFn({ method: "POST" })
       objective: "vender",
     });
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: settings } = await supabaseAdmin
       .from("app_settings")
       .select("value")
