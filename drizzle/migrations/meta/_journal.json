@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1789181956948,
+      "tag": "0000_vendra_saas_foundation",
+      "breakpoints": true
+    }
+  ]
 }
