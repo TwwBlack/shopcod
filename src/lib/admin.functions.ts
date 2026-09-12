@@ -1,0 +1,109 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+async function assertAdmin(context: { supabase: never; userId: string }) {
+  const supabase = context.supabase as unknown as {
+    rpc: (fn: string, args: Record<string, string>) => Promise<{ data: boolean | null }>;
+  };
+  const { data } = await supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+  if (!data) throw new Error("Acesso restrito.");
+}
+
+export const isPlatformAdmin = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    return { admin: Boolean(data) };
+  });
+
+export const getAdminOverview = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const [orgs, subs, plans, events, logs, usage, settings] = await Promise.all([
+      supabaseAdmin.from("organizations").select("id, name, created_at").order("created_at", { ascending: false }).limit(50),
+      supabaseAdmin.from("subscriptions").select("organization_id, plan_code, status, trial_ends_at"),
+      supabaseAdmin.from("plans").select("*").order("sort_order"),
+      supabaseAdmin
+        .from("billing_events")
+        .select("id, event_type, status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(25),
+      supabaseAdmin
+        .from("integration_logs")
+        .select("id, integration, level, message, created_at")
+        .order("created_at", { ascending: false })
+        .limit(25),
+      supabaseAdmin.from("usage_records").select("metric, quantity"),
+      supabaseAdmin.from("app_settings").select("*"),
+    ]);
+
+    const usageByMetric: Record<string, number> = {};
+    for (const record of usage.data ?? []) {
+      usageByMetric[record.metric] = (usageByMetric[record.metric] ?? 0) + record.quantity;
+    }
+
+    return {
+      organizations: orgs.data ?? [],
+      subscriptions: subs.data ?? [],
+      plans: plans.data ?? [],
+      billingEvents: events.data ?? [],
+      logs: logs.data ?? [],
+      usage: usageByMetric,
+      settings: settings.data ?? [],
+    };
+  });
+
+const planSchema = z.object({
+  code: z.string().min(2).max(20),
+  name: z.string().min(2).max(40),
+  price_month_cents: z.number().int().min(0),
+  price_year_cents: z.number().int().min(0),
+  is_active: z.boolean(),
+  is_recommended: z.boolean(),
+  limits: z.record(z.string(), z.number().int().min(0)),
+});
+
+export const savePlan = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => planSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("plans")
+      .update({
+        name: data.name,
+        price_month_cents: data.price_month_cents,
+        price_year_cents: data.price_year_cents,
+        is_active: data.is_active,
+        is_recommended: data.is_recommended,
+        limits: data.limits as never,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("code", data.code);
+    if (error) throw new Error("Não conseguimos salvar o plano.");
+    return { ok: true };
+  });
+
+export const saveSetting = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ key: z.string().min(2).max(40), value: z.record(z.string(), z.unknown()) }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin
+      .from("app_settings")
+      .upsert({ key: data.key, value: data.value as never, updated_at: new Date().toISOString() });
+    if (error) throw new Error("Não conseguimos salvar a configuração.");
+    return { ok: true };
+  });
