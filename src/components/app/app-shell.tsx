@@ -136,6 +136,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Link to={item.to}>{item.label}</Link>
                   </DropdownMenuItem>
                 ))}
+                {extraItems.map((item) => (
+                  <DropdownMenuItem key={item.to} asChild>
+                    <Link to={item.to}>{item.label}</Link>
+                  </DropdownMenuItem>
+                ))}
                 <DropdownMenuItem onSelect={() => void signOut()}>Sair</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -171,6 +176,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top">
             {navItems.slice(4).map((item) => (
+              <DropdownMenuItem key={item.to} asChild>
+                <Link to={item.to}>{item.label}</Link>
+              </DropdownMenuItem>
+            ))}
+            {extraItems.map((item) => (
               <DropdownMenuItem key={item.to} asChild>
                 <Link to={item.to}>{item.label}</Link>
               </DropdownMenuItem>
