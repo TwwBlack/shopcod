@@ -1,5 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   BarChart3,
   Bot,
@@ -10,10 +11,13 @@ import {
   MoreHorizontal,
   Package,
   Settings,
+  ShieldCheck,
   Users,
   Workflow,
 } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { isPlatformAdmin } from "@/lib/admin.functions";
 
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
