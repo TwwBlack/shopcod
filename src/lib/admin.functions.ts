@@ -69,6 +69,8 @@ const planSchema = z.object({
   is_active: z.boolean(),
   is_recommended: z.boolean(),
   limits: z.record(z.string(), z.number().int().min(0)),
+  cakto_checkout_url_monthly: z.string().url().max(500).or(z.literal("")).optional(),
+  cakto_checkout_url_yearly: z.string().url().max(500).or(z.literal("")).optional(),
 });
 
 export const savePlan = createServerFn({ method: "POST" })
@@ -86,6 +88,8 @@ export const savePlan = createServerFn({ method: "POST" })
         is_active: data.is_active,
         is_recommended: data.is_recommended,
         limits: data.limits as never,
+        cakto_checkout_url_monthly: data.cakto_checkout_url_monthly || null,
+        cakto_checkout_url_yearly: data.cakto_checkout_url_yearly || null,
         updated_at: new Date().toISOString(),
       })
       .eq("code", data.code);

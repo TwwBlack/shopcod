@@ -45,8 +45,9 @@ export const getSubscription = createServerFn({ method: "GET" })
   });
 
 /**
- * Starts a Cakto checkout. When credentials are missing this returns an explicit
- * "não configurado" result instead of a fake success.
+ * Starts a Cakto checkout by redirecting to the hosted payment link of the plan.
+ * The link is created in the Cakto dashboard (product → offer → pay.cakto.com.br/...)
+ * and pasted by the admin on the plan. No link = explicit "não configurado", never a fake URL.
  */
 export const startCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
