@@ -111,3 +111,34 @@ export const saveSetting = createServerFn({ method: "POST" })
     if (error) throw new Error("Não conseguimos salvar a configuração.");
     return { ok: true };
   });
+
+/**
+ * Real connection test against Cakto: requests an OAuth2 token and lists products.
+ * Returns only the outcome — credentials and tokens never reach the browser.
+ */
+export const testCaktoConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context as never);
+    const { caktoFetch, caktoMissingCredentials, resetCaktoTokenCache } = await import(
+      "@/lib/cakto.server"
+    );
+    const missing = caktoMissingCredentials();
+    if (missing.length > 0) {
+      return { status: "awaiting_credentials" as const, message: `Faltam: ${missing.join(", ")}` };
+    }
+    resetCaktoTokenCache();
+    try {
+      const response = await caktoFetch("/public_api/products/?page_size=1");
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 200);
+        return {
+          status: "error" as const,
+          message: `A Cakto respondeu ${response.status}. ${detail}`.trim(),
+        };
+      }
+      return { status: "connected" as const, message: "Conexão com a Cakto funcionando." };
+    } catch (error) {
+      return { status: "error" as const, message: String((error as Error).message) };
+    }
+  });
