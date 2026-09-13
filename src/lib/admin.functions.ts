@@ -129,7 +129,18 @@ export const testCaktoConnection = createServerFn({ method: "POST" })
     }
     resetCaktoTokenCache();
     try {
+      // Getting an OAuth2 token already proves the credentials are valid.
+      const { getCaktoAccessToken } = await import("@/lib/cakto.server");
+      await getCaktoAccessToken();
+      // Listing products additionally confirms the key's read scope.
       const response = await caktoFetch("/public_api/products/?page_size=1");
+      if (response.status === 403) {
+        return {
+          status: "connected" as const,
+          message:
+            "Credenciais válidas e conexão funcionando. Para consultar produtos pela API, ative o escopo de leitura de produtos na chave da Cakto.",
+        };
+      }
       if (!response.ok) {
         const detail = (await response.text().catch(() => "")).slice(0, 200);
         return {
