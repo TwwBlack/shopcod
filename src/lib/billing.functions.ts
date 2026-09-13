@@ -60,8 +60,9 @@ export const startCheckout = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const apiKey = process.env["CAKTO_API_KEY"];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { caktoFetch, caktoMissingCredentials } = await import("@/lib/cakto.server");
+    const missing = caktoMissingCredentials();
 
     await supabaseAdmin.from("analytics_events").insert({
       name: "checkout_started",
@@ -70,7 +71,7 @@ export const startCheckout = createServerFn({ method: "POST" })
       props: { plan: data.planCode, period: data.period },
     });
 
-    if (!apiKey) {
+    if (missing.length > 0) {
       await supabaseAdmin.from("integration_logs").insert({
         organization_id: data.organizationId,
         integration: "cakto",
