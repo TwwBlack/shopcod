@@ -72,10 +72,15 @@ export function PricingSection({ compact = false }: { compact?: boolean }) {
       <div className="mt-10 grid gap-6 lg:grid-cols-3">
         {isLoading
           ? [0, 1, 2].map((index) => <Skeleton key={index} className="h-96 rounded-xl" />)
-          : data?.plans.map((plan) => {
+          : data?.plans.map((plan, index) => {
               const monthly = annual
                 ? Math.round(plan.price_year_cents / 12)
                 : plan.price_month_cents;
+              const previous = index > 0 ? data.plans[index - 1] : null;
+              const newCapabilities = plan.capabilities.filter(
+                (item) => !previous?.capabilities.includes(item),
+              );
+              const inheritedCount = plan.capabilities.length - newCapabilities.length;
               return (
                 <article
                   key={plan.code}
