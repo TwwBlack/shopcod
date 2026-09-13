@@ -97,7 +97,15 @@ function Entrar() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {formError ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground"
+          >
+            {formError}
+          </p>
+        ) : null}
         <div className="space-y-2">
           <Label htmlFor="email">E-mail</Label>
           <Input
