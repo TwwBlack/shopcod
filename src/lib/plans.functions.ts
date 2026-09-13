@@ -12,6 +12,7 @@ export type PublicPlan = {
   is_recommended: boolean;
   sort_order: number;
   features: string[];
+  capabilities: string[];
   limits: Record<string, number>;
 };
 
