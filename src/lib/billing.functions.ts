@@ -29,7 +29,8 @@ export const getSubscription = createServerFn({ method: "GET" })
         .limit(10),
     ]);
 
-    const missing = ["CAKTO_API_KEY", "CAKTO_WEBHOOK_SECRET"].filter((name) => !process.env[name]);
+    const { caktoMissingCredentials } = await import("@/lib/cakto.server");
+    const missing = caktoMissingCredentials();
 
     return {
       subscription: subscription.data,
