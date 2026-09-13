@@ -92,10 +92,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <item.icon className="size-4" aria-hidden />
               {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+              </Link>
+            ))}
+            {extraItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <item.icon className="size-4" aria-hidden />
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <ThemeToggle />
           <Button variant="ghost" size="sm" onClick={signOut}>
             <LogOut className="size-4" aria-hidden />
