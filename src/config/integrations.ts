@@ -65,21 +65,35 @@ export const integrationSpecs: IntegrationSpec[] = [
     purpose: "Processa a assinatura recorrente e envia os eventos de cobrança.",
     envVars: [
       {
-        name: "CAKTO_API_KEY",
-        description: "Chave da API usada para criar o checkout da assinatura.",
+        name: "CAKTO_CLIENT_ID",
+        description: "Identificador do aplicativo na Cakto (OAuth2).",
+      },
+      {
+        name: "CAKTO_CLIENT_SECRET",
+        description: "Segredo do aplicativo na Cakto (OAuth2). Usado apenas no servidor.",
       },
       {
         name: "CAKTO_WEBHOOK_SECRET",
         description: "Segredo usado para validar a assinatura do webhook.",
       },
       {
-        name: "CAKTO_CHECKOUT_BASE_URL",
-        description: "Endereço base do checkout, quando diferente do padrão.",
+        name: "CAKTO_API_BASE_URL",
+        description: "Endereço base da API da Cakto, quando diferente do padrão.",
+        optional: true,
+      },
+      {
+        name: "CAKTO_OAUTH_TOKEN_URL",
+        description: "Endereço do endpoint de token, quando diferente do padrão.",
+        optional: true,
+      },
+      {
+        name: "CAKTO_OAUTH_SCOPE",
+        description: "Escopos solicitados no token, quando exigidos.",
         optional: true,
       },
       {
         name: "CAKTO_CHECKOUT_PATH",
-        description: "Caminho da API de checkout, quando diferente de /checkouts.",
+        description: "Caminho da API de checkout, quando diferente do padrão.",
         optional: true,
       },
       {

@@ -29,7 +29,8 @@ export const getSubscription = createServerFn({ method: "GET" })
         .limit(10),
     ]);
 
-    const missing = ["CAKTO_API_KEY", "CAKTO_WEBHOOK_SECRET"].filter((name) => !process.env[name]);
+    const { caktoMissingCredentials } = await import("@/lib/cakto.server");
+    const missing = caktoMissingCredentials();
 
     return {
       subscription: subscription.data,
@@ -59,8 +60,9 @@ export const startCheckout = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    const apiKey = process.env["CAKTO_API_KEY"];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { caktoFetch, caktoMissingCredentials } = await import("@/lib/cakto.server");
+    const missing = caktoMissingCredentials();
 
     await supabaseAdmin.from("analytics_events").insert({
       name: "checkout_started",
@@ -69,7 +71,7 @@ export const startCheckout = createServerFn({ method: "POST" })
       props: { plan: data.planCode, period: data.period },
     });
 
-    if (!apiKey) {
+    if (missing.length > 0) {
       await supabaseAdmin.from("integration_logs").insert({
         organization_id: data.organizationId,
         integration: "cakto",
@@ -83,13 +85,10 @@ export const startCheckout = createServerFn({ method: "POST" })
       };
     }
 
-    const base = process.env["CAKTO_CHECKOUT_BASE_URL"] ?? "https://api.cakto.com.br/v1";
     try {
-      const checkoutPath = process.env["CAKTO_CHECKOUT_PATH"] ?? "/checkouts";
-      const endpoint = `${base.replace(/\/$/, "")}/${checkoutPath.replace(/^\//, "")}`;
-      const response = await fetch(endpoint, {
+      const checkoutPath = process.env["CAKTO_CHECKOUT_PATH"] ?? "/api/v1/checkouts";
+      const response = await caktoFetch(checkoutPath, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           plan: data.planCode,
           plan_code: data.planCode,
