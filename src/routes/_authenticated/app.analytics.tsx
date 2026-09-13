@@ -66,15 +66,22 @@ function AnalyticsPage() {
             {[
               { label: "Leads atendidos", value: analytics.data!.leadsAtendidos },
               { label: "Conversas", value: analytics.data!.conversas },
-              { label: "Leads quentes", value: analytics.data!.leadsQuentes },
               { label: "Clientes", value: analytics.data!.clientes },
-              { label: "Atendimentos automatizados", value: analytics.data!.automatizados },
               { label: "Simulações", value: analytics.data!.simulacoes },
-              { label: "Respostas da IA", value: analytics.data!.respostasIA },
-              {
-                label: "Taxa de conversão",
-                value: `${analytics.data!.taxaConversao}%`,
-              },
+              ...(analytics.data!.advanced
+                ? [
+                    { label: "Leads quentes", value: analytics.data!.advanced.leadsQuentes },
+                    {
+                      label: "Atendimentos automatizados",
+                      value: analytics.data!.advanced.automatizados,
+                    },
+                    { label: "Respostas da IA", value: analytics.data!.advanced.respostasIA },
+                    {
+                      label: "Taxa de conversão",
+                      value: `${analytics.data!.advanced.taxaConversao}%`,
+                    },
+                  ]
+                : []),
             ].map((metric) => (
               <div key={metric.label} className="rounded-xl border border-border bg-card p-4">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
