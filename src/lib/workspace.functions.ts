@@ -193,10 +193,12 @@ export const bootstrapOrganization = createServerFn({ method: "POST" })
     const days = Number((settings?.value as { days?: number } | null)?.days ?? 7);
     const trialEnd = new Date(Date.now() + days * 86400000).toISOString();
 
+    // One trial per organization: the dates live in the database, never in the browser.
     await supabaseAdmin.from("subscriptions").insert({
       organization_id: org.id,
       plan_code: "pro",
       status: "trial",
+      trial_started_at: new Date().toISOString(),
       trial_ends_at: trialEnd,
     });
     await supabaseAdmin.from("whatsapp_connections").insert({
