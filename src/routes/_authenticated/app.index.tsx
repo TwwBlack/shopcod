@@ -49,15 +49,9 @@ function DashboardPage() {
         }
       />
 
-      {subscription?.status === "trial" && trialEnd ? (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-accent/40 p-4">
-          <p className="text-sm text-foreground">
-            Seu período de teste vai até <strong>{trialEnd}</strong>.
-          </p>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/app/assinatura">Ver planos</Link>
-          </Button>
-        </div>
+      {data.access ? <AccessBanner access={data.access} /> : null}
+      {data.access?.state === "trialing" && trialEnd ? (
+        <p className="mb-6 -mt-4 text-xs text-muted-foreground">Teste válido até {trialEnd}.</p>
       ) : null}
 
       <section className="mb-8 rounded-xl border border-border bg-card p-5">
