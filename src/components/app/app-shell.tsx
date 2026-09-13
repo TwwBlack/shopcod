@@ -51,6 +51,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const checkAdmin = useServerFn(isPlatformAdmin);
+  const adminAccess = useQuery({
+    queryKey: ["is-platform-admin"],
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+    queryFn: () => checkAdmin({ data: undefined as never }),
+  });
+  const isAdmin = Boolean(adminAccess.data?.admin);
+  const extraItems: NavItem[] = isAdmin
+    ? [{ to: "/admin", label: "Administração", icon: ShieldCheck }]
+    : [];
 
   const isActive = (to: string) => (to === "/app" ? pathname === "/app" : pathname.startsWith(to));
 
