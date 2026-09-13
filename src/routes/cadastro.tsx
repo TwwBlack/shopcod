@@ -71,13 +71,19 @@ function Cadastro() {
     });
     setLoading(false);
     if (error) {
-      toast.error(
-        error.message.toLowerCase().includes("registered")
-          ? "Já existe uma conta com esse e-mail."
-          : "Não conseguimos criar sua conta agora. Tente novamente.",
-      );
+      const raw = error.message.toLowerCase();
+      const message = raw.includes("registered")
+        ? "Este e-mail já está cadastrado."
+        : raw.includes("password")
+          ? "Escolha uma senha mais forte, com pelo menos 8 caracteres."
+          : raw.includes("email")
+            ? "Digite um e-mail válido."
+            : "Não conseguimos criar sua conta agora. Tente novamente.";
+      setErrors({ form: message });
+      toast.error(message);
       return;
     }
+    setErrors({});
     void trackEvent({ data: { name: "signup_completed" } });
     if (data.session) {
       navigate({ to: "/app", replace: true });
