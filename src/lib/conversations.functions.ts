@@ -46,10 +46,18 @@ export const startSimulation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => orgSchema.parse(data))
   .handler(async ({ data, context }) => {
+    const { requireActiveAccess } = await import("@/lib/access.server");
+    await requireActiveAccess(data.organizationId);
+    // Every conversation started in the month counts against the plan.
+    const { assertWithinLimit } = await import("@/lib/entitlements.server");
+    await assertWithinLimit(data.organizationId, "conversas_mes");
+
     const { data: agent } = await context.supabase
       .from("ai_agents")
       .select("id")
       .eq("organization_id", data.organizationId)
+      .eq("is_active", true)
+      .order("created_at")
       .limit(1)
       .maybeSingle();
 
