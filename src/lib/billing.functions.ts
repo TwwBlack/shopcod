@@ -85,13 +85,10 @@ export const startCheckout = createServerFn({ method: "POST" })
       };
     }
 
-    const base = process.env["CAKTO_CHECKOUT_BASE_URL"] ?? "https://api.cakto.com.br/v1";
     try {
-      const checkoutPath = process.env["CAKTO_CHECKOUT_PATH"] ?? "/checkouts";
-      const endpoint = `${base.replace(/\/$/, "")}/${checkoutPath.replace(/^\//, "")}`;
-      const response = await fetch(endpoint, {
+      const checkoutPath = process.env["CAKTO_CHECKOUT_PATH"] ?? "/api/v1/checkouts";
+      const response = await caktoFetch(checkoutPath, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           plan: data.planCode,
           plan_code: data.planCode,
