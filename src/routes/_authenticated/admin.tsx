@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getAdminOverview, savePlan, saveSetting } from "@/lib/admin.functions";
+import { getAdminOverview, savePlan, saveSetting, testCaktoConnection } from "@/lib/admin.functions";
 import { formatBRL, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -19,8 +19,10 @@ function AdminPage() {
   const fetchOverview = useServerFn(getAdminOverview);
   const persistPlan = useServerFn(savePlan);
   const persistSetting = useServerFn(saveSetting);
+  const runCaktoTest = useServerFn(testCaktoConnection);
   const [notice, setNotice] = useState<string | null>(null);
   const [trialDays, setTrialDays] = useState("");
+  const [testingCakto, setTestingCakto] = useState(false);
 
   const overview = useQuery({
     queryKey: ["admin-overview"],
