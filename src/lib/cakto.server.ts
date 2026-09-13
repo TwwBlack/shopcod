@@ -64,6 +64,8 @@ export async function getCaktoAccessToken(): Promise<string> {
   });
 
   if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error(`[cakto] OAuth falhou: ${response.status} ${detail.slice(0, 500)}`);
     throw new Error(`Cakto OAuth respondeu ${response.status}`);
   }
 
