@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCircle2, Circle } from "lucide-react";
 
+import { AccessBanner } from "@/components/app/access-gate";
 import { PageHeader } from "@/components/app/states";
 import { IntegrationStatusBadge } from "@/components/app/status-badge";
 import { Button } from "@/components/ui/button";
