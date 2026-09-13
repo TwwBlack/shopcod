@@ -53,24 +53,8 @@ export const saveProduct = createServerFn({ method: "POST" })
     await requireActiveAccess(organizationId);
 
     if (!id) {
-      const { data: plan } = await context.supabase
-        .from("subscriptions")
-        .select("plans(limits)")
-        .eq("organization_id", organizationId)
-        .maybeSingle();
-      const limit = Number(
-        ((plan?.plans as { limits?: Record<string, number> } | null)?.limits?.["produtos"]) ?? 0,
-      );
-      const { count } = await context.supabase
-        .from("products")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", organizationId)
-        .neq("status", "archived");
-      if (limit > 0 && (count ?? 0) >= limit) {
-        throw new Error(
-          `Você chegou ao limite de ${limit} produtos do seu plano. Faça upgrade para cadastrar mais.`,
-        );
-      }
+      const { assertWithinLimit } = await import("@/lib/entitlements.server");
+      await assertWithinLimit(organizationId, "produtos");
     }
 
     if (id) {
