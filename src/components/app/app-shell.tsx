@@ -1,5 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   BarChart3,
   Bot,
@@ -10,10 +11,13 @@ import {
   MoreHorizontal,
   Package,
   Settings,
+  ShieldCheck,
   Users,
   Workflow,
 } from "lucide-react";
 import type { ReactNode } from "react";
+
+import { isPlatformAdmin } from "@/lib/admin.functions";
 
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -47,6 +51,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const checkAdmin = useServerFn(isPlatformAdmin);
+  const adminAccess = useQuery({
+    queryKey: ["is-platform-admin"],
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+    queryFn: () => checkAdmin({ data: undefined as never }),
+  });
+  const isAdmin = Boolean(adminAccess.data?.admin);
+  const extraItems: NavItem[] = isAdmin
+    ? [{ to: "/admin", label: "Administração", icon: ShieldCheck }]
+    : [];
 
   const isActive = (to: string) => (to === "/app" ? pathname === "/app" : pathname.startsWith(to));
 
@@ -77,10 +92,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <item.icon className="size-4" aria-hidden />
               {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+              </Link>
+            ))}
+            {extraItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <item.icon className="size-4" aria-hidden />
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <ThemeToggle />
           <Button variant="ghost" size="sm" onClick={signOut}>
             <LogOut className="size-4" aria-hidden />
@@ -104,6 +132,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {navItems.slice(4).map((item) => (
+                  <DropdownMenuItem key={item.to} asChild>
+                    <Link to={item.to}>{item.label}</Link>
+                  </DropdownMenuItem>
+                ))}
+                {extraItems.map((item) => (
                   <DropdownMenuItem key={item.to} asChild>
                     <Link to={item.to}>{item.label}</Link>
                   </DropdownMenuItem>
@@ -143,6 +176,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top">
             {navItems.slice(4).map((item) => (
+              <DropdownMenuItem key={item.to} asChild>
+                <Link to={item.to}>{item.label}</Link>
+              </DropdownMenuItem>
+            ))}
+            {extraItems.map((item) => (
               <DropdownMenuItem key={item.to} asChild>
                 <Link to={item.to}>{item.label}</Link>
               </DropdownMenuItem>
