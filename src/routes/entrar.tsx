@@ -37,18 +37,31 @@ function Entrar() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (!email.trim() || !password) {
+      setFormError("Preencha todos os campos obrigatórios.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setFormError("Digite um e-mail válido.");
+      return;
+    }
+    setFormError(null);
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setLoading(false);
     if (error) {
-      toast.error(
-        error.message.toLowerCase().includes("invalid")
-          ? "E-mail ou senha incorretos."
-          : "Não conseguimos entrar agora. Tente novamente.",
-      );
+      const raw = error.message.toLowerCase();
+      const message = raw.includes("invalid")
+        ? "E-mail ou senha incorretos."
+        : raw.includes("confirm")
+          ? "Confirme seu e-mail pelo link que enviamos antes de entrar."
+          : "Não conseguimos entrar agora. Tente novamente.";
+      setFormError(message);
+      toast.error(message);
       return;
     }
     void trackEvent({ data: { name: "login_completed" } });
+    void markLogin({ data: undefined as never }).catch(() => undefined);
     navigate({ to: "/app", replace: true });
   }
 
