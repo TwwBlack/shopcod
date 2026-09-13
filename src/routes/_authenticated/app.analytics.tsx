@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -91,6 +92,20 @@ function AnalyticsPage() {
               </div>
             ))}
           </div>
+          {!analytics.data!.advanced ? (
+            <div className="mt-6 rounded-xl border border-dashed border-border p-5">
+              <p className="text-sm font-medium">
+                Analytics avançado não está incluído no plano {analytics.data!.planName ?? "atual"}.
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                No plano Pro você também vê leads quentes, atendimentos automatizados, respostas da
+                IA e taxa de conversão.
+              </p>
+              <Button asChild className="mt-3" size="sm">
+                <Link to="/app/assinatura">Ver planos</Link>
+              </Button>
+            </div>
+          ) : null}
           <p className="mt-6 text-xs text-muted-foreground">
             Todos os números vêm dos dados reais da sua conta. Nada aqui é estimado ou simulado —
             conversas de teste aparecem separadas.
