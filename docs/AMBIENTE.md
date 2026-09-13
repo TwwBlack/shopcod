@@ -45,7 +45,6 @@ Sem essas variáveis a conexão fica em "Aguardando credenciais" — nunca em "C
 | `CAKTO_WEBHOOK_SECRET` | sim | Assinatura HMAC do webhook. |
 | `CAKTO_API_BASE_URL` | não | Endereço base alternativo da API. |
 | `CAKTO_OAUTH_TOKEN_URL` | não | Endpoint de token alternativo. |
-| `CAKTO_OAUTH_SCOPE` | não | Escopos solicitados no token. |
 
 Webhook: `POST /api/public/webhooks/cakto`.
 Sem as credenciais, o checkout responde "não configurado" e nenhuma cobrança é simulada.
