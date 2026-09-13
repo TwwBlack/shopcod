@@ -107,7 +107,12 @@ export const getWorkspace = createServerFn({ method: "GET" })
 
     const trialDays = await loadTrialDays(supabase as never);
 
+    // Access is decided on the server from the real subscription row.
+    const { resolveOrganizationAccess } = await import("@/lib/access.server");
+    const access = await resolveOrganizationAccess(orgId);
+
     return {
+      access,
       organization: org.data,
       role: membership.role,
       business: business.data,
