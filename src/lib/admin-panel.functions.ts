@@ -1,0 +1,378 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
+/**
+ * Admin panel data. Every function re-checks the admin role server-side with the
+ * caller's own session before touching privileged data.
+ */
+async function assertAdmin(context: { supabase: unknown; userId: string }) {
+  const supabase = context.supabase as {
+    rpc: (fn: string, args: Record<string, string>) => Promise<{ data: boolean | null }>;
+  };
+  const { data } = await supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+  if (!data) throw new Error("Acesso restrito.");
+}
+
+type Admin = Awaited<ReturnType<typeof adminClient>>;
+async function adminClient() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+
+const ACTIVE = new Set(["active"]);
+
+export const getAdminMetrics = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+
+    const [profiles, subs, orgs, plans, events] = await Promise.all([
+      supabaseAdmin.from("profiles").select("id, created_at"),
+      supabaseAdmin
+        .from("subscriptions")
+        .select("organization_id, plan_code, status, trial_ends_at, created_at, updated_at"),
+      supabaseAdmin.from("organizations").select("id, blocked_at, created_at"),
+      supabaseAdmin.from("plans").select("code, name, price_month_cents"),
+      supabaseAdmin
+        .from("billing_events")
+        .select("id, status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(200),
+    ]);
+
+    const subscriptions = subs.data ?? [];
+    const organizations = orgs.data ?? [];
+    const priceByCode = new Map((plans.data ?? []).map((p) => [p.code, p.price_month_cents]));
+
+    const trialing = subscriptions.filter(
+      (s) => s.status === "trial" && (!s.trial_ends_at || new Date(s.trial_ends_at) > new Date()),
+    ).length;
+    const expired = subscriptions.filter(
+      (s) =>
+        s.status === "expired" ||
+        (s.status === "trial" && s.trial_ends_at && new Date(s.trial_ends_at) <= new Date()),
+    ).length;
+    const active = subscriptions.filter((s) => ACTIVE.has(s.status)).length;
+    const canceled = subscriptions.filter((s) => s.status === "canceled").length;
+    const blocked = organizations.filter((o) => o.blocked_at).length;
+
+    const mrrCents = subscriptions
+      .filter((s) => ACTIVE.has(s.status))
+      .reduce((total, s) => total + (priceByCode.get(s.plan_code) ?? 0), 0);
+
+    const everTrialed = subscriptions.length;
+    const conversion = everTrialed ? Math.round((active / everTrialed) * 100) : 0;
+
+    // Last 30 days, by day, from real rows only.
+    const day = (value: string) => value.slice(0, 10);
+    const signupsByDay: Record<string, number> = {};
+    for (const profile of profiles.data ?? []) {
+      const key = day(profile.created_at);
+      signupsByDay[key] = (signupsByDay[key] ?? 0) + 1;
+    }
+    const since = new Date(Date.now() - 29 * 86400000);
+    const series = Array.from({ length: 30 }).map((_, index) => {
+      const date = new Date(since.getTime() + index * 86400000).toISOString().slice(0, 10);
+      return { date, novos: signupsByDay[date] ?? 0 };
+    });
+
+    const byPlan = Object.entries(
+      subscriptions.reduce<Record<string, number>>((acc, s) => {
+        if (!ACTIVE.has(s.status)) return acc;
+        acc[s.plan_code] = (acc[s.plan_code] ?? 0) + 1;
+        return acc;
+      }, {}),
+    ).map(([code, total]) => ({
+      code,
+      name: (plans.data ?? []).find((p) => p.code === code)?.name ?? code,
+      total,
+    }));
+
+    const webhookErrors = (events.data ?? []).filter((e) => e.status === "failed").length;
+
+    return {
+      totals: {
+        users: (profiles.data ?? []).length,
+        organizations: organizations.length,
+        trialing,
+        expired,
+        active,
+        canceled,
+        blocked,
+        mrrCents,
+        conversion,
+        webhookErrors,
+      },
+      series,
+      byPlan,
+    };
+  });
+
+const usersSchema = z.object({
+  search: z.string().max(120).optional(),
+  status: z.string().max(30).optional(),
+  page: z.number().int().min(1).max(500).default(1),
+  pageSize: z.number().int().min(5).max(100).default(20),
+});
+
+export const listAdminUsers = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => usersSchema.parse(data ?? {}))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+
+    let query = supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, email, created_at, last_login_at", { count: "exact" })
+      .order("created_at", { ascending: false });
+
+    const search = data.search?.trim();
+    if (search) {
+      query = query.or(`full_name.ilike.%${search}%,email.ilike.%${search}%`);
+    }
+
+    const from = (data.page - 1) * data.pageSize;
+    const { data: profiles, count } = await query.range(from, from + data.pageSize - 1);
+    const ids = (profiles ?? []).map((p) => p.id);
+
+    const [members, roles] = await Promise.all([
+      supabaseAdmin
+        .from("organization_members")
+        .select("user_id, organization_id, organizations(id, name, blocked_at)")
+        .in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
+      supabaseAdmin
+        .from("user_roles")
+        .select("user_id, role")
+        .in("user_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
+    ]);
+
+    const orgIds = [...new Set((members.data ?? []).map((m) => m.organization_id))];
+    const { data: subs } = await supabaseAdmin
+      .from("subscriptions")
+      .select("organization_id, plan_code, status, trial_started_at, trial_ends_at, current_period_end")
+      .in("organization_id", orgIds.length ? orgIds : ["00000000-0000-0000-0000-000000000000"]);
+
+    const rows = (profiles ?? []).map((profile) => {
+      const membership = (members.data ?? []).find((m) => m.user_id === profile.id);
+      const org = membership?.organizations as
+        | { id: string; name: string; blocked_at: string | null }
+        | null
+        | undefined;
+      const subscription = (subs ?? []).find(
+        (s) => s.organization_id === membership?.organization_id,
+      );
+      const role = (roles.data ?? []).find((r) => r.user_id === profile.id)?.role ?? "user";
+      return {
+        id: profile.id,
+        name: profile.full_name,
+        email: profile.email,
+        createdAt: profile.created_at,
+        lastLoginAt: profile.last_login_at,
+        role,
+        organizationId: org?.id ?? null,
+        organizationName: org?.name ?? null,
+        blocked: Boolean(org?.blocked_at),
+        plan: subscription?.plan_code ?? null,
+        status: subscription?.status ?? null,
+        trialStartedAt: subscription?.trial_started_at ?? null,
+        trialEndsAt: subscription?.trial_ends_at ?? null,
+      };
+    });
+
+    const filtered = data.status
+      ? rows.filter((row) =>
+          data.status === "blocked" ? row.blocked : row.status === data.status,
+        )
+      : rows;
+
+    return { rows: filtered, total: count ?? rows.length, page: data.page, pageSize: data.pageSize };
+  });
+
+export const getAdminUser = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ userId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+
+    const { data: profile } = await supabaseAdmin
+      .from("profiles")
+      .select("id, full_name, email, created_at, last_login_at")
+      .eq("id", data.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Usuário não encontrado.");
+
+    const { data: membership } = await supabaseAdmin
+      .from("organization_members")
+      .select("organization_id, role, organizations(id, name, created_at, blocked_at, blocked_reason)")
+      .eq("user_id", data.userId)
+      .limit(1)
+      .maybeSingle();
+
+    const orgId = membership?.organization_id ?? null;
+    const [subscription, events, roles] = await Promise.all([
+      orgId
+        ? supabaseAdmin.from("subscriptions").select("*").eq("organization_id", orgId).maybeSingle()
+        : Promise.resolve({ data: null }),
+      orgId
+        ? supabaseAdmin
+            .from("billing_events")
+            .select("id, event_type, status, created_at, error")
+            .eq("organization_id", orgId)
+            .order("created_at", { ascending: false })
+            .limit(20)
+        : Promise.resolve({ data: [] }),
+      supabaseAdmin.from("user_roles").select("role").eq("user_id", data.userId),
+    ]);
+
+    return {
+      profile,
+      organization: (membership?.organizations ?? null) as {
+        id: string;
+        name: string;
+        created_at: string;
+        blocked_at: string | null;
+        blocked_reason: string | null;
+      } | null,
+      memberRole: membership?.role ?? null,
+      roles: (roles.data ?? []).map((r) => r.role),
+      subscription: subscription.data,
+      events: events.data ?? [],
+    };
+  });
+
+const actionSchema = z.object({
+  organizationId: z.string().uuid(),
+  action: z.enum(["block", "unblock", "extend_trial", "end_trial", "set_plan"]),
+  reason: z.string().max(300).optional(),
+  days: z.number().int().min(1).max(90).optional(),
+  planCode: z.string().min(2).max(20).optional(),
+});
+
+/**
+ * Controlled administrative actions. These change the SaaS database only —
+ * they never claim a payment happened in Cakto.
+ */
+export const runAdminAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => actionSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+    const now = new Date().toISOString();
+
+    if (data.action === "block" || data.action === "unblock") {
+      const blocking = data.action === "block";
+      const { error } = await supabaseAdmin
+        .from("organizations")
+        .update({
+          blocked_at: blocking ? now : null,
+          blocked_reason: blocking ? (data.reason ?? null) : null,
+        })
+        .eq("id", data.organizationId);
+      if (error) throw new Error("Não conseguimos salvar esta ação.");
+    }
+
+    if (data.action === "extend_trial") {
+      const { data: sub } = await supabaseAdmin
+        .from("subscriptions")
+        .select("trial_ends_at")
+        .eq("organization_id", data.organizationId)
+        .maybeSingle();
+      const base = sub?.trial_ends_at && new Date(sub.trial_ends_at) > new Date()
+        ? new Date(sub.trial_ends_at)
+        : new Date();
+      const next = new Date(base.getTime() + (data.days ?? 7) * 86400000).toISOString();
+      const { error } = await supabaseAdmin
+        .from("subscriptions")
+        .update({ status: "trial", trial_ends_at: next, updated_at: now })
+        .eq("organization_id", data.organizationId);
+      if (error) throw new Error("Não conseguimos estender o teste.");
+    }
+
+    if (data.action === "end_trial") {
+      const { error } = await supabaseAdmin
+        .from("subscriptions")
+        .update({ status: "expired", trial_ends_at: now, updated_at: now })
+        .eq("organization_id", data.organizationId);
+      if (error) throw new Error("Não conseguimos encerrar o teste.");
+    }
+
+    if (data.action === "set_plan") {
+      if (!data.planCode) throw new Error("Escolha um plano.");
+      const { error } = await supabaseAdmin
+        .from("subscriptions")
+        .update({ plan_code: data.planCode, updated_at: now })
+        .eq("organization_id", data.organizationId);
+      if (error) throw new Error("Não conseguimos alterar o plano.");
+    }
+
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: data.organizationId,
+      actor_id: context.userId,
+      action: `admin.${data.action}`,
+      entity: "organization",
+      entity_id: data.organizationId,
+      context: { reason: data.reason ?? null, days: data.days ?? null, plan: data.planCode ?? null },
+    });
+
+    return { ok: true };
+  });
+
+export const listAdminSubscriptions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ status: z.string().max(30).optional() }).parse(data ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+
+    let query = supabaseAdmin
+      .from("subscriptions")
+      .select(
+        "organization_id, plan_code, status, billing_period, trial_started_at, trial_ends_at, started_at, current_period_end, provider_subscription_id, provider_customer_id, updated_at, organizations(name)",
+      )
+      .order("updated_at", { ascending: false })
+      .limit(200);
+    if (data.status) query = query.eq("status", data.status as never);
+
+    const { data: rows } = await query;
+    return (rows ?? []).map((row) => ({
+      ...row,
+      organizationName: (row.organizations as { name?: string } | null)?.name ?? "—",
+    }));
+  });
+
+export const listWebhookEvents = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ status: z.string().max(30).optional(), search: z.string().max(120).optional() }).parse(
+      data ?? {},
+    ),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+
+    let query = supabaseAdmin
+      .from("billing_events")
+      .select(
+        "id, organization_id, provider, event_type, external_id, status, error, plan_code, billing_period, customer_email, processed_at, created_at, organizations(name)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (data.status) query = query.eq("status", data.status);
+    const search = data.search?.trim();
+    if (search) query = query.or(`event_type.ilike.%${search}%,external_id.ilike.%${search}%`);
+
+    const { data: rows } = await query;
+    return (rows ?? []).map((row) => ({
+      ...row,
+      organizationName: (row.organizations as { name?: string } | null)?.name ?? null,
+    }));
+  });
