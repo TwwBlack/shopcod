@@ -207,35 +207,47 @@ export type Database = {
       }
       billing_events: {
         Row: {
+          billing_period: string | null
           created_at: string
+          customer_email: string | null
           error: string | null
           event_type: string
           external_id: string | null
           id: string
           organization_id: string | null
           payload: Json | null
+          plan_code: string | null
+          processed_at: string | null
           provider: string
           status: string
         }
         Insert: {
+          billing_period?: string | null
           created_at?: string
+          customer_email?: string | null
           error?: string | null
           event_type: string
           external_id?: string | null
           id?: string
           organization_id?: string | null
           payload?: Json | null
+          plan_code?: string | null
+          processed_at?: string | null
           provider?: string
           status?: string
         }
         Update: {
+          billing_period?: string | null
           created_at?: string
+          customer_email?: string | null
           error?: string | null
           event_type?: string
           external_id?: string | null
           id?: string
           organization_id?: string | null
           payload?: Json | null
+          plan_code?: string | null
+          processed_at?: string | null
           provider?: string
           status?: string
         }
@@ -600,6 +612,8 @@ export type Database = {
       }
       organizations: {
         Row: {
+          blocked_at: string | null
+          blocked_reason: string | null
           created_at: string
           id: string
           name: string
@@ -609,6 +623,8 @@ export type Database = {
           slug: string | null
         }
         Insert: {
+          blocked_at?: string | null
+          blocked_reason?: string | null
           created_at?: string
           id?: string
           name: string
@@ -618,6 +634,8 @@ export type Database = {
           slug?: string | null
         }
         Update: {
+          blocked_at?: string | null
+          blocked_reason?: string | null
           created_at?: string
           id?: string
           name?: string
@@ -745,7 +763,9 @@ export type Database = {
           email: string | null
           full_name: string | null
           id: string
+          last_login_at: string | null
           theme_preference: string
+          updated_at: string
         }
         Insert: {
           avatar_url?: string | null
@@ -753,7 +773,9 @@ export type Database = {
           email?: string | null
           full_name?: string | null
           id: string
+          last_login_at?: string | null
           theme_preference?: string
+          updated_at?: string
         }
         Update: {
           avatar_url?: string | null
@@ -761,7 +783,9 @@ export type Database = {
           email?: string | null
           full_name?: string | null
           id?: string
+          last_login_at?: string | null
           theme_preference?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -773,13 +797,16 @@ export type Database = {
           created_at: string
           current_period_end: string | null
           id: string
+          last_event_at: string | null
           organization_id: string
           plan_code: string
           provider: string
           provider_customer_id: string | null
           provider_subscription_id: string | null
+          started_at: string | null
           status: Database["public"]["Enums"]["subscription_status"]
           trial_ends_at: string | null
+          trial_started_at: string | null
           updated_at: string
         }
         Insert: {
@@ -789,13 +816,16 @@ export type Database = {
           created_at?: string
           current_period_end?: string | null
           id?: string
+          last_event_at?: string | null
           organization_id: string
           plan_code: string
           provider?: string
           provider_customer_id?: string | null
           provider_subscription_id?: string | null
+          started_at?: string | null
           status?: Database["public"]["Enums"]["subscription_status"]
           trial_ends_at?: string | null
+          trial_started_at?: string | null
           updated_at?: string
         }
         Update: {
@@ -805,13 +835,16 @@ export type Database = {
           created_at?: string
           current_period_end?: string | null
           id?: string
+          last_event_at?: string | null
           organization_id?: string
           plan_code?: string
           provider?: string
           provider_customer_id?: string | null
           provider_subscription_id?: string | null
+          started_at?: string | null
           status?: Database["public"]["Enums"]["subscription_status"]
           trial_ends_at?: string | null
+          trial_started_at?: string | null
           updated_at?: string
         }
         Relationships: [

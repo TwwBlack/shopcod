@@ -35,13 +35,31 @@ function Cadastro() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function validate() {
+    const next: Record<string, string> = {};
+    if (!name.trim() || !email.trim() || !password || !confirmPassword) {
+      next["form"] = "Preencha todos os campos obrigatórios.";
+    }
+    if (name.trim() && name.trim().length < 3) next["name"] = "Digite seu nome completo.";
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()))
+      next["email"] = "Digite um e-mail válido.";
+    if (password && password.length < 8)
+      next["password"] = "Use uma senha com pelo menos 8 caracteres.";
+    if (password && confirmPassword && password !== confirmPassword)
+      next["confirmPassword"] = "As senhas não coincidem.";
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < 8) {
-      toast.error("Use uma senha com pelo menos 8 caracteres.");
+    if (!validate()) {
+      toast.error("Confira os campos destacados.");
       return;
     }
     setLoading(true);
@@ -53,13 +71,19 @@ function Cadastro() {
     });
     setLoading(false);
     if (error) {
-      toast.error(
-        error.message.toLowerCase().includes("registered")
-          ? "Já existe uma conta com esse e-mail."
-          : "Não conseguimos criar sua conta agora. Tente novamente.",
-      );
+      const raw = error.message.toLowerCase();
+      const message = raw.includes("registered")
+        ? "Este e-mail já está cadastrado."
+        : raw.includes("password")
+          ? "Escolha uma senha mais forte, com pelo menos 8 caracteres."
+          : raw.includes("email")
+            ? "Digite um e-mail válido."
+            : "Não conseguimos criar sua conta agora. Tente novamente.";
+      setErrors({ form: message });
+      toast.error(message);
       return;
     }
+    setErrors({});
     void trackEvent({ data: { name: "signup_completed" } });
     if (data.session) {
       navigate({ to: "/app", replace: true });
@@ -110,16 +134,22 @@ function Cadastro() {
         </p>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {errors["form"] ? (
+          <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
+            {errors["form"]}
+          </p>
+        ) : null}
         <div className="space-y-2">
-          <Label htmlFor="nome">Seu nome</Label>
+          <Label htmlFor="nome">Nome completo</Label>
           <Input
             id="nome"
             autoComplete="name"
-            required
+            aria-invalid={Boolean(errors["name"])}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+          {errors["name"] ? <p className="text-xs text-destructive">{errors["name"]}</p> : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="email">E-mail</Label>
@@ -127,10 +157,11 @@ function Cadastro() {
             id="email"
             type="email"
             autoComplete="email"
-            required
+            aria-invalid={Boolean(errors["email"])}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
+          {errors["email"] ? <p className="text-xs text-destructive">{errors["email"]}</p> : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="senha">Senha</Label>
@@ -138,14 +169,32 @@ function Cadastro() {
             id="senha"
             type="password"
             autoComplete="new-password"
-            required
+            aria-invalid={Boolean(errors["password"])}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
+          {errors["password"] ? (
+            <p className="text-xs text-destructive">{errors["password"]}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
+          )}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirmar-senha">Confirmar senha</Label>
+          <Input
+            id="confirmar-senha"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors["confirmPassword"])}
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+          />
+          {errors["confirmPassword"] ? (
+            <p className="text-xs text-destructive">{errors["confirmPassword"]}</p>
+          ) : null}
         </div>
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? "Criando conta..." : "Começar grátis"}
+          {loading ? "Criando conta..." : "Criar minha conta"}
         </Button>
       </form>
 

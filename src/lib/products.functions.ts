@@ -49,6 +49,9 @@ export const saveProduct = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { id, organizationId, ...fields } = data;
 
+    const { requireActiveAccess } = await import("@/lib/access.server");
+    await requireActiveAccess(organizationId);
+
     if (!id) {
       const { data: plan } = await context.supabase
         .from("subscriptions")

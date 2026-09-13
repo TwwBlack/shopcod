@@ -6,6 +6,9 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useServerFn } from "@tanstack/react-start";
+
+import { recordLogin } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { trackEvent } from "@/lib/analytics";
@@ -28,6 +31,8 @@ function Entrar() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const markLogin = useServerFn(recordLogin);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -37,18 +42,31 @@ function Entrar() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (!email.trim() || !password) {
+      setFormError("Preencha todos os campos obrigatórios.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setFormError("Digite um e-mail válido.");
+      return;
+    }
+    setFormError(null);
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setLoading(false);
     if (error) {
-      toast.error(
-        error.message.toLowerCase().includes("invalid")
-          ? "E-mail ou senha incorretos."
-          : "Não conseguimos entrar agora. Tente novamente.",
-      );
+      const raw = error.message.toLowerCase();
+      const message = raw.includes("invalid")
+        ? "E-mail ou senha incorretos."
+        : raw.includes("confirm")
+          ? "Confirme seu e-mail pelo link que enviamos antes de entrar."
+          : "Não conseguimos entrar agora. Tente novamente.";
+      setFormError(message);
+      toast.error(message);
       return;
     }
     void trackEvent({ data: { name: "login_completed" } });
+    void markLogin({ data: undefined as never }).catch(() => undefined);
     navigate({ to: "/app", replace: true });
   }
 
@@ -79,7 +97,15 @@ function Entrar() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {formError ? (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground"
+          >
+            {formError}
+          </p>
+        ) : null}
         <div className="space-y-2">
           <Label htmlFor="email">E-mail</Label>
           <Input

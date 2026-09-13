@@ -82,6 +82,9 @@ export const sendSimulatedMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => sendSchema.parse(data))
   .handler(async ({ data, context }) => {
+    const { requireActiveAccess } = await import("@/lib/access.server");
+    await requireActiveAccess(data.organizationId);
+
     const { supabase, organizationId } = {
       supabase: context.supabase,
       organizationId: data.organizationId,
