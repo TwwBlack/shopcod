@@ -134,16 +134,22 @@ function Cadastro() {
         </p>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {errors["form"] ? (
+          <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
+            {errors["form"]}
+          </p>
+        ) : null}
         <div className="space-y-2">
-          <Label htmlFor="nome">Seu nome</Label>
+          <Label htmlFor="nome">Nome completo</Label>
           <Input
             id="nome"
             autoComplete="name"
-            required
+            aria-invalid={Boolean(errors["name"])}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+          {errors["name"] ? <p className="text-xs text-destructive">{errors["name"]}</p> : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="email">E-mail</Label>
@@ -151,10 +157,11 @@ function Cadastro() {
             id="email"
             type="email"
             autoComplete="email"
-            required
+            aria-invalid={Boolean(errors["email"])}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />
+          {errors["email"] ? <p className="text-xs text-destructive">{errors["email"]}</p> : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="senha">Senha</Label>
@@ -162,14 +169,32 @@ function Cadastro() {
             id="senha"
             type="password"
             autoComplete="new-password"
-            required
+            aria-invalid={Boolean(errors["password"])}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
+          {errors["password"] ? (
+            <p className="text-xs text-destructive">{errors["password"]}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
+          )}
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="confirmar-senha">Confirmar senha</Label>
+          <Input
+            id="confirmar-senha"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors["confirmPassword"])}
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+          />
+          {errors["confirmPassword"] ? (
+            <p className="text-xs text-destructive">{errors["confirmPassword"]}</p>
+          ) : null}
         </div>
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? "Criando conta..." : "Começar grátis"}
+          {loading ? "Criando conta..." : "Criar minha conta"}
         </Button>
       </form>
 
