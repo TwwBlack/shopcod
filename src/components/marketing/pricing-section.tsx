@@ -8,16 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pricingQueryOptions } from "@/lib/plans.functions";
 import { formatBRL } from "@/lib/format";
+import {
+  LIMIT_ORDER,
+  capabilityLabel,
+  formatQuantity,
+  limitLine,
+} from "@/lib/plan-catalog";
 import { cn } from "@/lib/utils";
 
-const limitLabels: Record<string, string> = {
-  conversas_mes: "conversas por mês",
-  produtos: "produtos no catálogo",
-  agentes: "vendedores de IA",
-  conexoes_whatsapp: "conexões de WhatsApp",
-  membros: "usuários na conta",
-  automacoes: "automações",
-};
 
 export function PricingSection({ compact = false }: { compact?: boolean }) {
   const [annual, setAnnual] = useState(false);
