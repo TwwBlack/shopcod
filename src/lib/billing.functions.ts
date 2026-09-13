@@ -62,8 +62,6 @@ export const startCheckout = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { caktoFetch, caktoMissingCredentials } = await import("@/lib/cakto.server");
-    const missing = caktoMissingCredentials();
 
     await supabaseAdmin.from("analytics_events").insert({
       name: "checkout_started",
@@ -72,48 +70,32 @@ export const startCheckout = createServerFn({ method: "POST" })
       props: { plan: data.planCode, period: data.period },
     });
 
-    if (missing.length > 0) {
+    const { data: plan } = await supabaseAdmin
+      .from("plans")
+      .select("code, cakto_checkout_url_monthly, cakto_checkout_url_yearly")
+      .eq("code", data.planCode)
+      .maybeSingle();
+
+    const url =
+      data.period === "yearly"
+        ? (plan?.cakto_checkout_url_yearly ?? null)
+        : (plan?.cakto_checkout_url_monthly ?? null);
+
+    if (!url) {
       await supabaseAdmin.from("integration_logs").insert({
         organization_id: data.organizationId,
         integration: "cakto",
         level: "warn",
-        message: "Checkout solicitado sem credenciais da Cakto configuradas.",
+        message: `Checkout solicitado sem link de pagamento configurado para o plano ${data.planCode} (${data.period}).`,
       });
       return {
         status: "not_configured" as const,
         message:
-          "O pagamento ainda não está ativo: as credenciais da Cakto não foram configuradas nesta instalação.",
+          "O pagamento deste plano ainda não está ativo. Avise o suporte para concluir sua assinatura.",
       };
     }
 
-    try {
-      const checkoutPath = process.env["CAKTO_CHECKOUT_PATH"] ?? "/api/v1/checkouts";
-      const response = await caktoFetch(checkoutPath, {
-        method: "POST",
-        body: JSON.stringify({
-          plan: data.planCode,
-          plan_code: data.planCode,
-          billing_period: data.period,
-          reference: data.organizationId,
-        }),
-      });
-      if (!response.ok) throw new Error(`Cakto respondeu ${response.status}`);
-      const payload = (await response.json()) as { checkout_url?: string; url?: string };
-      const url = payload.checkout_url ?? payload.url;
-      if (!url) throw new Error("Resposta da Cakto sem endereço de checkout.");
-      return { status: "ok" as const, url };
-    } catch (error) {
-      await supabaseAdmin.from("integration_logs").insert({
-        organization_id: data.organizationId,
-        integration: "cakto",
-        level: "error",
-        message: String((error as Error).message),
-      });
-      return {
-        status: "error" as const,
-        message: "Não conseguimos abrir o pagamento agora. Tente novamente em instantes.",
-      };
-    }
+    return { status: "ok" as const, url };
   });
 
 export const cancelSubscription = createServerFn({ method: "POST" })
