@@ -92,48 +92,55 @@ function AdminPage() {
         </TabsContent>
 
         <TabsContent value="planos" className="mt-4 space-y-3">
-          {data.plans.map((plan) => (
-            <div key={plan.code} className="rounded-xl border border-border bg-card p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">
-                  {plan.name} <span className="text-muted-foreground">({plan.code})</span>
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {formatBRL(plan.price_month_cents)}/mês · {formatBRL(plan.price_year_cents)}/ano
-                </p>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {Object.entries((plan.limits ?? {}) as Record<string, number>).map(([key, value]) => (
-                  <span
-                    key={key}
-                    className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
-                  >
-                    {key}: {value}
-                  </span>
-                ))}
-              </div>
-              <Button
-                className="mt-3"
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  await persistPlan({
-                    data: {
-                      code: plan.code,
-                      name: plan.name,
-                      price_month_cents: plan.price_month_cents,
-                      price_year_cents: plan.price_year_cents,
-                      is_active: plan.is_active,
-                      is_recommended: plan.is_recommended,
-                      limits: (plan.limits ?? {}) as Record<string, number>,
-                    },
-                  });
-                  setNotice("Plano salvo.");
-                }}
-              >
-                Salvar plano
-              </Button>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Pagamentos (Cakto)</p>
+              <p className="text-xs text-muted-foreground">
+                Cole em cada plano o link de pagamento gerado no painel da Cakto
+                (pay.cakto.com.br/...). Sem link, o plano aparece como pagamento não configurado.
+              </p>
             </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={testingCakto}
+              onClick={async () => {
+                setTestingCakto(true);
+                try {
+                  const result = await runCaktoTest({ data: undefined as never });
+                  setNotice(
+                    result.status === "connected"
+                      ? result.message
+                      : `Cakto: ${result.message}`,
+                  );
+                } finally {
+                  setTestingCakto(false);
+                }
+              }}
+            >
+              {testingCakto ? "Testando…" : "Testar conexão com a Cakto"}
+            </Button>
+          </div>
+          {data.plans.map((plan) => (
+            <PlanCard
+              key={plan.code}
+              plan={plan}
+              onSave={async (urls) => {
+                await persistPlan({
+                  data: {
+                    code: plan.code,
+                    name: plan.name,
+                    price_month_cents: plan.price_month_cents,
+                    price_year_cents: plan.price_year_cents,
+                    is_active: plan.is_active,
+                    is_recommended: plan.is_recommended,
+                    limits: (plan.limits ?? {}) as Record<string, number>,
+                    ...urls,
+                  },
+                });
+                setNotice("Plano salvo.");
+              }}
+            />
           ))}
         </TabsContent>
 
