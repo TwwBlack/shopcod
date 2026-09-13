@@ -630,6 +630,8 @@ export type Database = {
       }
       plans: {
         Row: {
+          cakto_checkout_url_monthly: string | null
+          cakto_checkout_url_yearly: string | null
           code: string
           description: string | null
           features: Json
@@ -643,6 +645,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          cakto_checkout_url_monthly?: string | null
+          cakto_checkout_url_yearly?: string | null
           code: string
           description?: string | null
           features?: Json
@@ -656,6 +660,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cakto_checkout_url_monthly?: string | null
+          cakto_checkout_url_yearly?: string | null
           code?: string
           description?: string | null
           features?: Json

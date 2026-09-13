@@ -69,6 +69,8 @@ const planSchema = z.object({
   is_active: z.boolean(),
   is_recommended: z.boolean(),
   limits: z.record(z.string(), z.number().int().min(0)),
+  cakto_checkout_url_monthly: z.string().url().max(500).or(z.literal("")).optional(),
+  cakto_checkout_url_yearly: z.string().url().max(500).or(z.literal("")).optional(),
 });
 
 export const savePlan = createServerFn({ method: "POST" })
@@ -86,6 +88,8 @@ export const savePlan = createServerFn({ method: "POST" })
         is_active: data.is_active,
         is_recommended: data.is_recommended,
         limits: data.limits as never,
+        cakto_checkout_url_monthly: data.cakto_checkout_url_monthly || null,
+        cakto_checkout_url_yearly: data.cakto_checkout_url_yearly || null,
         updated_at: new Date().toISOString(),
       })
       .eq("code", data.code);
@@ -106,4 +110,46 @@ export const saveSetting = createServerFn({ method: "POST" })
       .upsert({ key: data.key, value: data.value as never, updated_at: new Date().toISOString() });
     if (error) throw new Error("Não conseguimos salvar a configuração.");
     return { ok: true };
+  });
+
+/**
+ * Real connection test against Cakto: requests an OAuth2 token and lists products.
+ * Returns only the outcome — credentials and tokens never reach the browser.
+ */
+export const testCaktoConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    await assertAdmin(context as never);
+    const { caktoFetch, caktoMissingCredentials, resetCaktoTokenCache } = await import(
+      "@/lib/cakto.server"
+    );
+    const missing = caktoMissingCredentials();
+    if (missing.length > 0) {
+      return { status: "awaiting_credentials" as const, message: `Faltam: ${missing.join(", ")}` };
+    }
+    resetCaktoTokenCache();
+    try {
+      // Getting an OAuth2 token already proves the credentials are valid.
+      const { getCaktoAccessToken } = await import("@/lib/cakto.server");
+      await getCaktoAccessToken();
+      // Listing products additionally confirms the key's read scope.
+      const response = await caktoFetch("/public_api/products/?page_size=1");
+      if (response.status === 403) {
+        return {
+          status: "connected" as const,
+          message:
+            "Credenciais válidas e conexão funcionando. Para consultar produtos pela API, ative o escopo de leitura de produtos na chave da Cakto.",
+        };
+      }
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 200);
+        return {
+          status: "error" as const,
+          message: `A Cakto respondeu ${response.status}. ${detail}`.trim(),
+        };
+      }
+      return { status: "connected" as const, message: "Conexão com a Cakto funcionando." };
+    } catch (error) {
+      return { status: "error" as const, message: String((error as Error).message) };
+    }
   });

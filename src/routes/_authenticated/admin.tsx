@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getAdminOverview, savePlan, saveSetting } from "@/lib/admin.functions";
+import { getAdminOverview, savePlan, saveSetting, testCaktoConnection } from "@/lib/admin.functions";
 import { formatBRL, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -19,8 +19,10 @@ function AdminPage() {
   const fetchOverview = useServerFn(getAdminOverview);
   const persistPlan = useServerFn(savePlan);
   const persistSetting = useServerFn(saveSetting);
+  const runCaktoTest = useServerFn(testCaktoConnection);
   const [notice, setNotice] = useState<string | null>(null);
   const [trialDays, setTrialDays] = useState("");
+  const [testingCakto, setTestingCakto] = useState(false);
 
   const overview = useQuery({
     queryKey: ["admin-overview"],
@@ -92,48 +94,55 @@ function AdminPage() {
         </TabsContent>
 
         <TabsContent value="planos" className="mt-4 space-y-3">
-          {data.plans.map((plan) => (
-            <div key={plan.code} className="rounded-xl border border-border bg-card p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium">
-                  {plan.name} <span className="text-muted-foreground">({plan.code})</span>
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {formatBRL(plan.price_month_cents)}/mês · {formatBRL(plan.price_year_cents)}/ano
-                </p>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {Object.entries((plan.limits ?? {}) as Record<string, number>).map(([key, value]) => (
-                  <span
-                    key={key}
-                    className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
-                  >
-                    {key}: {value}
-                  </span>
-                ))}
-              </div>
-              <Button
-                className="mt-3"
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  await persistPlan({
-                    data: {
-                      code: plan.code,
-                      name: plan.name,
-                      price_month_cents: plan.price_month_cents,
-                      price_year_cents: plan.price_year_cents,
-                      is_active: plan.is_active,
-                      is_recommended: plan.is_recommended,
-                      limits: (plan.limits ?? {}) as Record<string, number>,
-                    },
-                  });
-                  setNotice("Plano salvo.");
-                }}
-              >
-                Salvar plano
-              </Button>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Pagamentos (Cakto)</p>
+              <p className="text-xs text-muted-foreground">
+                Cole em cada plano o link de pagamento gerado no painel da Cakto
+                (pay.cakto.com.br/...). Sem link, o plano aparece como pagamento não configurado.
+              </p>
             </div>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={testingCakto}
+              onClick={async () => {
+                setTestingCakto(true);
+                try {
+                  const result = await runCaktoTest({ data: undefined as never });
+                  setNotice(
+                    result.status === "connected"
+                      ? result.message
+                      : `Cakto: ${result.message}`,
+                  );
+                } finally {
+                  setTestingCakto(false);
+                }
+              }}
+            >
+              {testingCakto ? "Testando…" : "Testar conexão com a Cakto"}
+            </Button>
+          </div>
+          {data.plans.map((plan) => (
+            <PlanCard
+              key={plan.code}
+              plan={plan}
+              onSave={async (urls) => {
+                await persistPlan({
+                  data: {
+                    code: plan.code,
+                    name: plan.name,
+                    price_month_cents: plan.price_month_cents,
+                    price_year_cents: plan.price_year_cents,
+                    is_active: plan.is_active,
+                    is_recommended: plan.is_recommended,
+                    limits: (plan.limits ?? {}) as Record<string, number>,
+                    ...urls,
+                  },
+                });
+                setNotice("Plano salvo.");
+              }}
+            />
           ))}
         </TabsContent>
 
@@ -221,6 +230,97 @@ function AdminPage() {
           {notice}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+type AdminPlan = {
+  code: string;
+  name: string;
+  price_month_cents: number;
+  price_year_cents: number;
+  is_active: boolean;
+  is_recommended: boolean;
+  limits: unknown;
+  cakto_checkout_url_monthly: string | null;
+  cakto_checkout_url_yearly: string | null;
+};
+
+type PlanUrls = {
+  cakto_checkout_url_monthly: string;
+  cakto_checkout_url_yearly: string;
+};
+
+function PlanCard({
+  plan,
+  onSave,
+}: {
+  plan: AdminPlan;
+  onSave: (urls: PlanUrls) => Promise<void>;
+}) {
+  const [monthlyUrl, setMonthlyUrl] = useState(plan.cakto_checkout_url_monthly ?? "");
+  const [yearlyUrl, setYearlyUrl] = useState(plan.cakto_checkout_url_yearly ?? "");
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">
+          {plan.name} <span className="text-muted-foreground">({plan.code})</span>
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {formatBRL(plan.price_month_cents)}/mês · {formatBRL(plan.price_year_cents)}/ano
+        </p>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {Object.entries((plan.limits ?? {}) as Record<string, number>).map(([key, value]) => (
+          <span
+            key={key}
+            className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
+          >
+            {key}: {value}
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <label className="text-xs text-muted-foreground">
+          Link de pagamento mensal (Cakto)
+          <Input
+            className="mt-1"
+            placeholder="https://pay.cakto.com.br/..."
+            value={monthlyUrl}
+            onChange={(event) => setMonthlyUrl(event.target.value)}
+          />
+        </label>
+        <label className="text-xs text-muted-foreground">
+          Link de pagamento anual (Cakto)
+          <Input
+            className="mt-1"
+            placeholder="https://pay.cakto.com.br/..."
+            value={yearlyUrl}
+            onChange={(event) => setYearlyUrl(event.target.value)}
+          />
+        </label>
+      </div>
+      <Button
+        className="mt-3"
+        size="sm"
+        variant="outline"
+        disabled={saving}
+        onClick={async () => {
+          setSaving(true);
+          try {
+            await onSave({
+              cakto_checkout_url_monthly: monthlyUrl.trim(),
+              cakto_checkout_url_yearly: yearlyUrl.trim(),
+            });
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {saving ? "Salvando…" : "Salvar plano"}
+      </Button>
     </div>
   );
 }
