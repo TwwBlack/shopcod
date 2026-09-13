@@ -6,6 +6,9 @@ import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useServerFn } from "@tanstack/react-start";
+
+import { recordLogin } from "@/lib/account.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { trackEvent } from "@/lib/analytics";
@@ -28,6 +31,8 @@ function Entrar() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const markLogin = useServerFn(recordLogin);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
