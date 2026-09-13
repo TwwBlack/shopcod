@@ -8,16 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pricingQueryOptions } from "@/lib/plans.functions";
 import { formatBRL } from "@/lib/format";
+import {
+  LIMIT_ORDER,
+  capabilityLabel,
+  formatQuantity,
+  limitLine,
+} from "@/lib/plan-catalog";
 import { cn } from "@/lib/utils";
 
-const limitLabels: Record<string, string> = {
-  conversas_mes: "conversas por mês",
-  produtos: "produtos no catálogo",
-  agentes: "vendedores de IA",
-  conexoes_whatsapp: "conexões de WhatsApp",
-  membros: "usuários na conta",
-  automacoes: "automações",
-};
 
 export function PricingSection({ compact = false }: { compact?: boolean }) {
   const [annual, setAnnual] = useState(false);
@@ -72,10 +70,15 @@ export function PricingSection({ compact = false }: { compact?: boolean }) {
       <div className="mt-10 grid gap-6 lg:grid-cols-3">
         {isLoading
           ? [0, 1, 2].map((index) => <Skeleton key={index} className="h-96 rounded-xl" />)
-          : data?.plans.map((plan) => {
+          : data?.plans.map((plan, index) => {
               const monthly = annual
                 ? Math.round(plan.price_year_cents / 12)
                 : plan.price_month_cents;
+              const previous = index > 0 ? data.plans[index - 1] : null;
+              const newCapabilities = plan.capabilities.filter(
+                (item) => !previous?.capabilities.includes(item),
+              );
+              const inheritedCount = plan.capabilities.length - newCapabilities.length;
               return (
                 <article
                   key={plan.code}
@@ -106,23 +109,59 @@ export function PricingSection({ compact = false }: { compact?: boolean }) {
                   </Button>
 
                   <ul className="mt-6 space-y-2 text-sm">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex gap-2">
+                    {LIMIT_ORDER.filter((key) => plan.limits[key] !== undefined).map((key) => {
+                      const value = Number(plan.limits[key]);
+                      const previousValue = previous ? Number(previous.limits[key] ?? 0) : 0;
+                      const upgraded = Boolean(previous) && value > previousValue;
+                      return (
+                        <li key={key} className="flex gap-2">
+                          <Check
+                            className="mt-0.5 size-4 shrink-0 text-success"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            <span className="font-medium text-foreground">
+                              {limitLine(key, value)}
+                            </span>
+                            {upgraded ? (
+                              <span className="ml-2 text-xs text-success">
+                                {previousValue > 0
+                                  ? `+${formatQuantity(value - previousValue)} que no ${previous!.name}`
+                                  : `novo no ${plan.name}`}
+                              </span>
+                            ) : null}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <ul className="mt-4 space-y-2 border-t pt-4 text-sm">
+                    {previous && inheritedCount > 0 ? (
+                      <li className="flex gap-2 text-muted-foreground">
                         <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
-                        <span>{feature}</span>
+                        <span>Tudo do {previous.name}</span>
+                      </li>
+                    ) : null}
+                    {newCapabilities.map((capability) => (
+                      <li key={capability} className="flex gap-2">
+                        <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+                        <span>
+                          {capabilityLabel(capability)}
+                          {previous ? (
+                            <span className="ml-2 text-xs text-success">
+                              exclusivo a partir do {plan.name}
+                            </span>
+                          ) : null}
+                        </span>
                       </li>
                     ))}
                   </ul>
 
                   {!compact ? (
-                    <dl className="mt-6 space-y-1.5 border-t pt-4 text-sm text-muted-foreground">
-                      {Object.entries(plan.limits).map(([key, value]) => (
-                        <div key={key} className="flex justify-between gap-3">
-                          <dt>{limitLabels[key] ?? key}</dt>
-                          <dd className="font-medium text-foreground">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
+                    <p className="mt-4 text-xs text-muted-foreground">
+                      Esses são os limites reais aplicados dentro da sua conta.
+                    </p>
                   ) : null}
                 </article>
               );

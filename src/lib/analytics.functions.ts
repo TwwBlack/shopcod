@@ -38,14 +38,24 @@ export const getAnalytics = createServerFn({ method: "GET" })
     const conversationRows = conversations.data ?? [];
     const clientes = leadRows.filter((lead) => lead.status === "cliente").length;
 
+    // Advanced analytics is a paid capability: the server decides, not the browser.
+    const { getEntitlements } = await import("@/lib/entitlements.server");
+    const entitlements = await getEntitlements(data.organizationId);
+    const advancedAllowed = entitlements.capabilities.includes("analytics_avancado");
+
     return {
       leadsAtendidos: leadRows.length,
-      leadsQuentes: leadRows.filter((lead) => lead.status === "quente").length,
       clientes,
       conversas: conversationRows.filter((item) => !item.is_simulation).length,
       simulacoes: conversationRows.filter((item) => item.is_simulation).length,
-      automatizados: conversationRows.filter((item) => item.mode === "ai").length,
-      respostasIA: (messages.data ?? []).filter((item) => item.author === "ai").length,
-      taxaConversao: leadRows.length ? Math.round((clientes / leadRows.length) * 100) : 0,
+      planName: entitlements.planName,
+      advanced: advancedAllowed
+        ? {
+            leadsQuentes: leadRows.filter((lead) => lead.status === "quente").length,
+            automatizados: conversationRows.filter((item) => item.mode === "ai").length,
+            respostasIA: (messages.data ?? []).filter((item) => item.author === "ai").length,
+            taxaConversao: leadRows.length ? Math.round((clientes / leadRows.length) * 100) : 0,
+          }
+        : null,
     };
   });

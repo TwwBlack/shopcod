@@ -12,6 +12,7 @@ export type PublicPlan = {
   is_recommended: boolean;
   sort_order: number;
   features: string[];
+  capabilities: string[];
   limits: Record<string, number>;
 };
 
@@ -37,7 +38,7 @@ export const getPricingConfig = createServerFn({ method: "GET" }).handler(
       supabase
         .from("plans")
         .select(
-          "code,name,description,price_month_cents,price_year_cents,is_recommended,sort_order,features,limits",
+          "code,name,description,price_month_cents,price_year_cents,is_recommended,sort_order,features,capabilities,limits",
         )
         .eq("is_active", true)
         .order("sort_order"),
@@ -52,6 +53,7 @@ export const getPricingConfig = createServerFn({ method: "GET" }).handler(
       plans: (plans ?? []).map((plan) => ({
         ...plan,
         features: Array.isArray(plan.features) ? (plan.features as string[]) : [],
+        capabilities: Array.isArray(plan.capabilities) ? (plan.capabilities as string[]) : [],
         limits: (plan.limits ?? {}) as Record<string, number>,
       })),
       trialDays: Number(map.get("trial")?.["days"] ?? 7),

@@ -1,9 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/app/states";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,8 +19,17 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { addKnowledge, listKnowledge, removeKnowledge, saveAgent } from "@/lib/agent.functions";
+import {
+  addKnowledge,
+  createAgent,
+  deleteAgent,
+  listKnowledge,
+  removeKnowledge,
+  saveAgent,
+  setAgentActive,
+} from "@/lib/agent.functions";
 import { saveBusinessProfile } from "@/lib/workspace.functions";
+import { limitLine } from "@/lib/plan-catalog";
 
 export const Route = createFileRoute("/_authenticated/app/vendedor")({
   component: AgentPage,
@@ -39,11 +50,171 @@ const objectives = [
   { value: "qualificar", label: "Qualificar clientes" },
 ];
 
+type AgentRow = {
+  id: string;
+  name: string;
+  role_title: string;
+  personality: string;
+  objective: string;
+  greeting: string | null;
+  custom_instructions: string | null;
+  handoff_rules: string | null;
+  is_active: boolean;
+};
+
 function AgentPage() {
   const { data: workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const organizationId = workspace?.organization?.id;
-  const agent = workspace?.agent;
+  const agents = (workspace?.agents ?? []) as AgentRow[];
+  const entitlements = workspace?.entitlements;
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const selected = agents.find((item) => item.id === selectedId) ?? agents[0] ?? null;
+
+  const addAgent = useServerFn(createAgent);
+  const dropAgent = useServerFn(deleteAgent);
+  const toggleAgent = useServerFn(setAgentActive);
+
+  const limit = Number(entitlements?.limits?.["agentes"] ?? 0);
+  const used = agents.length;
+  const canCreate = limit > 0 && used < limit;
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["workspace"] });
+
+  const create = useMutation({
+    mutationFn: async () => {
+      if (!organizationId) throw new Error("Conta indisponível.");
+      return addAgent({
+        data: {
+          organizationId,
+          name: `Vendedor ${used + 1}`,
+          role_title: "Vendedor virtual",
+          personality: "amigavel",
+          objective: "vender",
+        },
+      });
+    },
+    onSuccess: async (result) => {
+      setNotice("Novo vendedor criado. Ajuste o nome e o jeito de falar abaixo.");
+      setSelectedId(result.id);
+      await refresh();
+    },
+    onError: (error: Error) => setNotice(error.message),
+  });
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => dropAgent({ data: { id, organizationId: organizationId! } }),
+    onSuccess: async () => {
+      setNotice("Vendedor excluído.");
+      setSelectedId(null);
+      await refresh();
+    },
+    onError: (error: Error) => setNotice(error.message),
+  });
+
+  const toggle = useMutation({
+    mutationFn: async (agent: AgentRow) =>
+      toggleAgent({
+        data: { id: agent.id, organizationId: organizationId!, is_active: !agent.is_active },
+      }),
+    onSuccess: async () => {
+      await refresh();
+    },
+    onError: (error: Error) => setNotice(error.message),
+  });
+
+  return (
+    <div>
+      <PageHeader
+        title="Seus vendedores de IA"
+        description="Defina como cada vendedor fala, o que ele sabe e quando deve chamar você."
+        action={
+          canCreate ? (
+            <Button onClick={() => create.mutate()} disabled={create.isPending}>
+              <Plus className="mr-1 size-4" aria-hidden />
+              {create.isPending ? "Criando…" : "Novo vendedor"}
+            </Button>
+          ) : (
+            <Button asChild variant="outline">
+              <Link to="/app/assinatura">Aumentar limite de vendedores</Link>
+            </Button>
+          )
+        }
+      />
+
+      <section className="mb-6 rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            Seu plano {entitlements?.planName ?? ""} inclui {limitLine("agentes", limit)}. Você usa{" "}
+            {used}.
+          </p>
+          {!canCreate ? (
+            <p className="text-sm font-medium">
+              Você chegou ao limite de vendedores do seu plano.
+            </p>
+          ) : null}
+        </div>
+
+        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+          {agents.map((agent) => (
+            <li
+              key={agent.id}
+              className={`flex items-center justify-between gap-3 rounded-lg border p-3 ${
+                selected?.id === agent.id ? "border-primary" : "border-border"
+              }`}
+            >
+              <button
+                type="button"
+                className="text-left"
+                onClick={() => setSelectedId(agent.id)}
+                aria-pressed={selected?.id === agent.id}
+              >
+                <span className="text-sm font-medium">{agent.name}</span>
+                <span className="block text-xs text-muted-foreground">{agent.role_title}</span>
+              </button>
+              <div className="flex items-center gap-2">
+                <Badge variant={agent.is_active ? "default" : "secondary"}>
+                  {agent.is_active ? "Ativo" : "Pausado"}
+                </Badge>
+                <Button size="sm" variant="ghost" onClick={() => toggle.mutate(agent)}>
+                  {agent.is_active ? "Pausar" : "Ativar"}
+                </Button>
+                {agents.length > 1 ? (
+                  <Button size="sm" variant="ghost" onClick={() => remove.mutate(agent.id)}>
+                    Excluir
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {notice ? (
+          <p role="status" className="mt-3 text-sm text-muted-foreground">
+            {notice}
+          </p>
+        ) : null}
+      </section>
+
+      {selected && organizationId ? (
+        <AgentEditor key={selected.id} agent={selected} organizationId={organizationId} />
+      ) : null}
+    </div>
+  );
+}
+
+function AgentEditor({
+  agent,
+  organizationId,
+}: {
+  agent: AgentRow;
+  organizationId: string;
+}) {
+  const { data: workspace } = useWorkspace();
+  const queryClient = useQueryClient();
   const business = workspace?.business;
 
   const persistAgent = useServerFn(saveAgent);
@@ -53,13 +224,13 @@ function AgentPage() {
   const dropKnowledge = useServerFn(removeKnowledge);
 
   const [agentForm, setAgentForm] = useState({
-    name: agent?.name ?? "Ana",
-    role_title: agent?.role_title ?? "Vendedora virtual",
-    personality: agent?.personality ?? "amigavel",
-    objective: agent?.objective ?? "vender",
-    greeting: agent?.greeting ?? "",
-    custom_instructions: agent?.custom_instructions ?? "",
-    handoff_rules: agent?.handoff_rules ?? "",
+    name: agent.name,
+    role_title: agent.role_title,
+    personality: agent.personality,
+    objective: agent.objective,
+    greeting: agent.greeting ?? "",
+    custom_instructions: agent.custom_instructions ?? "",
+    handoff_rules: agent.handoff_rules ?? "",
   });
   const [businessForm, setBusinessForm] = useState({
     description: business?.description ?? "",
@@ -75,13 +246,11 @@ function AgentPage() {
 
   const knowledge = useQuery({
     queryKey: ["knowledge", organizationId],
-    enabled: Boolean(organizationId),
-    queryFn: () => fetchKnowledge({ data: { organizationId: organizationId! } }),
+    queryFn: () => fetchKnowledge({ data: { organizationId } }),
   });
 
   const saveAll = useMutation({
     mutationFn: async () => {
-      if (!organizationId || !agent) throw new Error("Configuração indisponível.");
       await persistAgent({
         data: {
           id: agent.id,
@@ -93,7 +262,7 @@ function AgentPage() {
           greeting: agentForm.greeting || null,
           custom_instructions: agentForm.custom_instructions || null,
           handoff_rules: agentForm.handoff_rules || null,
-          is_active: true,
+          is_active: agent.is_active,
         },
       });
       await persistBusiness({ data: { organizationId, ...businessForm } });
@@ -107,15 +276,12 @@ function AgentPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Seu vendedor IA"
-        description="Defina como ele fala, o que ele sabe e quando deve chamar você."
-        action={
-          <Button onClick={() => saveAll.mutate()} disabled={saveAll.isPending}>
-            {saveAll.isPending ? "Salvando…" : "Salvar alterações"}
-          </Button>
-        }
-      />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">Editando {agent.name}</h2>
+        <Button onClick={() => saveAll.mutate()} disabled={saveAll.isPending}>
+          {saveAll.isPending ? "Salvando…" : "Salvar alterações"}
+        </Button>
+      </div>
 
       {status ? (
         <p role="status" className="mb-4 text-sm text-muted-foreground">
@@ -242,7 +408,7 @@ function AgentPage() {
             <Button
               variant="outline"
               onClick={async () => {
-                if (!organizationId || knowledgeForm.title.length < 2) return;
+                if (knowledgeForm.title.length < 2) return;
                 await createKnowledge({ data: { organizationId, ...knowledgeForm, kind: "faq" } });
                 setKnowledgeForm({ title: "", content: "" });
                 void knowledge.refetch();
@@ -265,7 +431,7 @@ function AgentPage() {
                   size="sm"
                   variant="ghost"
                   onClick={async () => {
-                    await dropKnowledge({ data: { id: entry.id, organizationId: organizationId! } });
+                    await dropKnowledge({ data: { id: entry.id, organizationId } });
                     void knowledge.refetch();
                   }}
                 >
