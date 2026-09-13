@@ -111,8 +111,13 @@ export const getWorkspace = createServerFn({ method: "GET" })
     const { resolveOrganizationAccess } = await import("@/lib/access.server");
     const access = await resolveOrganizationAccess(orgId);
 
+    // Plan limits and capabilities come from the database plan, never from the browser.
+    const { getEntitlements } = await import("@/lib/entitlements.server");
+    const entitlements = await getEntitlements(orgId);
+
     return {
       access,
+      entitlements,
       organization: org.data,
       role: membership.role,
       business: business.data,
