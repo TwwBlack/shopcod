@@ -41,24 +41,19 @@ export async function getCaktoAccessToken(): Promise<string> {
   const now = Date.now();
   if (cachedToken && cachedToken.expiresAt > now + 30_000) return cachedToken.value;
 
-  const tokenUrl =
-    process.env["CAKTO_OAUTH_TOKEN_URL"] ?? `${caktoBaseUrl()}/api/v1/oauth/token`;
+  // Official Cakto OAuth2 endpoint (docs.cakto.com.br/authentication).
+  const tokenUrl = process.env["CAKTO_OAUTH_TOKEN_URL"] ?? `${caktoBaseUrl()}/public_api/token/`;
 
   const body = new URLSearchParams({
-    grant_type: "client_credentials",
     client_id: clientId,
     client_secret: clientSecret,
   });
-  const scope = process.env["CAKTO_OAUTH_SCOPE"];
-  if (scope) body.set("scope", scope);
 
   const response = await fetch(tokenUrl, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       Accept: "application/json",
-      // Some deployments require Basic auth instead of body credentials; both are sent.
-      Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
     },
     body,
   });
