@@ -35,13 +35,31 @@ function Cadastro() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function validate() {
+    const next: Record<string, string> = {};
+    if (!name.trim() || !email.trim() || !password || !confirmPassword) {
+      next["form"] = "Preencha todos os campos obrigatórios.";
+    }
+    if (name.trim() && name.trim().length < 3) next["name"] = "Digite seu nome completo.";
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()))
+      next["email"] = "Digite um e-mail válido.";
+    if (password && password.length < 8)
+      next["password"] = "Use uma senha com pelo menos 8 caracteres.";
+    if (password && confirmPassword && password !== confirmPassword)
+      next["confirmPassword"] = "As senhas não coincidem.";
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < 8) {
-      toast.error("Use uma senha com pelo menos 8 caracteres.");
+    if (!validate()) {
+      toast.error("Confira os campos destacados.");
       return;
     }
     setLoading(true);
