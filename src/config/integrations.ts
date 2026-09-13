@@ -87,16 +87,6 @@ export const integrationSpecs: IntegrationSpec[] = [
         optional: true,
       },
       {
-        name: "CAKTO_OAUTH_SCOPE",
-        description: "Escopos solicitados no token, quando exigidos.",
-        optional: true,
-      },
-      {
-        name: "CAKTO_CHECKOUT_PATH",
-        description: "Caminho da API de checkout, quando diferente do padrão.",
-        optional: true,
-      },
-      {
         name: "CAKTO_WEBHOOK_SIGNATURE_HEADER",
         description: "Nome do header da assinatura, quando diferente de x-cakto-signature.",
         optional: true,
