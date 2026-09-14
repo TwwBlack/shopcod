@@ -64,8 +64,8 @@ function getEvolutionIncomingMessage(payload: EvolutionWebhookPayload): Incoming
   const text = payload.data.message?.conversation ?? payload.data.message?.extendedTextMessage?.text;
   if (!text) return [];
   return [{
-    id: key.id,
-    from: normalizePhone(key.remoteJid.split("@")[0]),
+    id: key.id!,
+    from: normalizePhone(key.remoteJid.split("@")[0] ?? ""),
     text,
     ...(payload.data.pushName ? { profileName: payload.data.pushName } : {}),
   }];

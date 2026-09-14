@@ -89,13 +89,13 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
             .select("id")
             .eq("email", eventData.customer.email)
             .limit(2);
-          if (profiles?.length === 1) {
+          if (profiles?.length === 1 && profiles[0]) {
             const { data: memberships } = await supabaseAdmin
               .from("organization_members")
               .select("organization_id")
               .eq("user_id", profiles[0].id)
               .limit(2);
-            if (memberships?.length === 1) organizationId = memberships[0].organization_id;
+            if (memberships?.length === 1 && memberships[0]) organizationId = memberships[0].organization_id;
           }
         }
         const eventType = payload.event ?? "unknown";

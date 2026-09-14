@@ -152,8 +152,12 @@ function SubscriptionPage() {
               ))}
             </ul>
             <ul className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
-              {LIMIT_ORDER.filter((key) => plan.limits?.[key] !== undefined).map((key) => (
-                <li key={key}>{limitLine(key, Number(plan.limits[key]))}</li>
+              {LIMIT_ORDER.filter(
+                (key) => (plan.limits as Record<string, number> | null)?.[key] !== undefined,
+              ).map((key) => (
+                <li key={key}>
+                  {limitLine(key, Number((plan.limits as Record<string, number>)[key]))}
+                </li>
               ))}
             </ul>
             <Button

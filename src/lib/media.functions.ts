@@ -12,10 +12,12 @@ const uploadSchema = z.object({
 
 function parseDataUrl(dataUrl: string) {
   const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) throw new Error("Escolha uma imagem PNG, JPG, WEBP ou GIF.");
-  const buffer = Buffer.from(match[2], "base64");
+  const contentType = match?.[1];
+  const base64 = match?.[2];
+  if (!contentType || !base64) throw new Error("Escolha uma imagem PNG, JPG, WEBP ou GIF.");
+  const buffer = Buffer.from(base64, "base64");
   if (buffer.byteLength > 5 * 1024 * 1024) throw new Error("A imagem deve ter no máximo 5 MB.");
-  return { contentType: match[1], buffer, extension: match[1].split("/")[1].replace("jpeg", "jpg") };
+  return { contentType, buffer, extension: contentType.split("/")[1].replace("jpeg", "jpg") };
 }
 
 export const uploadMedia = createServerFn({ method: "POST" })
@@ -43,7 +45,7 @@ export const uploadMedia = createServerFn({ method: "POST" })
     const column = data.entity === "product" ? "image_url" : "avatar_url";
     const { error } = await supabaseAdmin
       .from(table)
-      .update({ [column]: publicUrl.publicUrl, updated_at: new Date().toISOString() })
+      .update({ [column]: publicUrl.publicUrl, updated_at: new Date().toISOString() } as never)
       .eq("id", data.entityId)
       .eq("organization_id", data.organizationId);
     if (error) throw new Error("Não conseguimos vincular a imagem.");
@@ -59,7 +61,7 @@ export const removeMedia = createServerFn({ method: "POST" })
     const table = data.entity === "product" ? "products" : data.entity === "agent" ? "ai_agents" : "leads";
     const { error } = await context.supabase
       .from(table)
-      .update({ [data.entity === "product" ? "image_url" : "avatar_url"]: null, updated_at: new Date().toISOString() })
+      .update({ [data.entity === "product" ? "image_url" : "avatar_url"]: null, updated_at: new Date().toISOString() } as never)
       .eq("id", data.entityId)
       .eq("organization_id", data.organizationId);
     if (error) throw new Error("Não conseguimos remover a imagem.");
