@@ -31,17 +31,17 @@ function publicConnection(connection: Record<string, unknown> | null): SafeConne
   if (!connection) return null;
   const str = (value: unknown) => (typeof value === "string" ? value : null);
   return {
-    id: String(connection.id),
-    label: String(connection.label ?? ""),
-    phone_number: str(connection.phone_number),
-    provider: String(connection.provider ?? ""),
-    status: String(connection.status ?? ""),
-    last_error: str(connection.last_error),
-    last_checked_at: str(connection.last_checked_at),
-    created_at: String(connection.created_at ?? ""),
-    updated_at: String(connection.updated_at ?? ""),
-    provider_instance_name: str(connection.provider_instance_name),
-    provider_instance_id: str(connection.provider_instance_id),
+    id: String(connection["id"]),
+    label: String(connection["label"] ?? ""),
+    phone_number: str(connection["phone_number"]),
+    provider: String(connection["provider"] ?? ""),
+    status: String(connection["status"] ?? ""),
+    last_error: str(connection["last_error"]),
+    last_checked_at: str(connection["last_checked_at"]),
+    created_at: String(connection["created_at"] ?? ""),
+    updated_at: String(connection["updated_at"] ?? ""),
+    provider_instance_name: str(connection["provider_instance_name"]),
+    provider_instance_id: str(connection["provider_instance_id"]),
   };
 }
 
@@ -134,8 +134,9 @@ export const checkWhatsappConnection = createServerFn({ method: "POST" })
           provider: "evolution_api",
           provider_instance_name: instanceName,
           provider_instance_id:
-            ("instanceId" in result ? result.instanceId : null) ?? connection.provider_instance_id,
-          provider_token: ("token" in result ? result.token : null) ?? connection.provider_token,
+            (result as { instanceId?: string | null }).instanceId ?? connection.provider_instance_id,
+          provider_token:
+            (result as { token?: string | null }).token ?? connection.provider_token,
           status,
           last_error: null,
           last_checked_at: new Date().toISOString(),

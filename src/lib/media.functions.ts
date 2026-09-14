@@ -17,7 +17,7 @@ function parseDataUrl(dataUrl: string) {
   if (!contentType || !base64) throw new Error("Escolha uma imagem PNG, JPG, WEBP ou GIF.");
   const buffer = Buffer.from(base64, "base64");
   if (buffer.byteLength > 5 * 1024 * 1024) throw new Error("A imagem deve ter no máximo 5 MB.");
-  return { contentType, buffer, extension: contentType.split("/")[1].replace("jpeg", "jpg") };
+  return { contentType, buffer, extension: (contentType.split("/")[1] ?? "jpg").replace("jpeg", "jpg") };
 }
 
 export const uploadMedia = createServerFn({ method: "POST" })
