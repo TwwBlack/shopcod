@@ -11,8 +11,9 @@ const agentSchema = z.object({
   personality: z.enum(["profissional", "amigavel", "consultiva", "persuasiva"]),
   objective: z.enum(["vender", "captar", "agendar", "duvidas", "qualificar"]),
   greeting: z.string().max(500).nullable().default(null),
-  custom_instructions: z.string().max(4000).nullable().default(null),
-  handoff_rules: z.string().max(2000).nullable().default(null),
+  custom_instructions: z.string().nullable().default(null),
+  handoff_rules: z.string().nullable().default(null),
+  avatar_url: z.string().url().nullable().default(null),
   is_active: z.boolean().default(true),
 });
 
@@ -91,6 +92,7 @@ const createAgentSchema = z.object({
   role_title: z.string().min(2).max(80).default("Vendedor virtual"),
   personality: z.enum(["profissional", "amigavel", "consultiva", "persuasiva"]).default("amigavel"),
   objective: z.enum(["vender", "captar", "agendar", "duvidas", "qualificar"]).default("vender"),
+  avatar_url: z.string().url().nullable().default(null),
 });
 
 /** Creates another AI seller, respecting the "agentes" limit of the current plan. */

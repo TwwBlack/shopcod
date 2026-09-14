@@ -1,6 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createHmac, timingSafeEqual } from "crypto";
 
+const SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
+
+function secureEqual(left: string, right: string) {
+  const received = Buffer.from(left);
+  const expected = Buffer.from(right);
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
 /**
  * Cakto subscription webhook. Signature is always verified before any write,
  * and every event is logged. Subscription access is decided here, never in the browser.
@@ -21,30 +29,46 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
         const signatureHeader =
           process.env["CAKTO_WEBHOOK_SIGNATURE_HEADER"] ?? "x-cakto-signature";
         const signature = request.headers.get(signatureHeader) ?? "";
-        const expected = createHmac("sha256", secret).update(body).digest("hex");
-        const normalizedSignature = signature.startsWith("sha256=")
-          ? signature.slice(7)
-          : signature;
-        const received = Buffer.from(normalizedSignature);
-        const digest = Buffer.from(expected);
-        if (received.length !== digest.length || !timingSafeEqual(received, digest)) {
+        const timestamp = request.headers.get("x-cakto-timestamp") ?? "";
+        const timestampNumber = Number(timestamp);
+        if (
+          !Number.isInteger(timestampNumber) ||
+          Math.abs(Date.now() / 1000 - timestampNumber) > SIGNATURE_TOLERANCE_SECONDS
+        ) {
+          return new Response("Invalid timestamp", { status: 401 });
+        }
+        const expected = createHmac("sha256", secret)
+          .update(`${timestamp}.`)
+          .update(body)
+          .digest("hex");
+        if (!secureEqual(signature, `v1=${expected}`)) {
           return new Response("Invalid signature", { status: 401 });
         }
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
         let payload: {
+          secret?: string;
           event?: string;
-          reference?: string;
-          organization_id?: string;
-          subscription_id?: string;
-          id?: string;
-          customer_id?: string;
-          customer?: { id?: string };
-          plan?: string;
-          plan_code?: string;
-          period_end?: string;
-          current_period_end?: string;
+          data?: {
+            id?: string;
+            refId?: string;
+            customer?: { id?: string; email?: string };
+            subscription?: { id?: string; current_period_end?: string } | null;
+            plan?: string;
+            plan_code?: string;
+            period_end?: string;
+            current_period_end?: string;
+          } | Array<{
+            id?: string;
+            refId?: string;
+            customer?: { id?: string; email?: string };
+            subscription?: { id?: string; current_period_end?: string } | null;
+            plan?: string;
+            plan_code?: string;
+            period_end?: string;
+            current_period_end?: string;
+          }>;
         };
         try {
           payload = JSON.parse(body);
@@ -52,30 +76,68 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
           return new Response("Invalid payload", { status: 400 });
         }
 
-        const organizationId = payload.reference ?? payload.organization_id ?? null;
+        if (payload.secret !== secret) {
+          return new Response("Invalid webhook secret", { status: 401 });
+        }
+
+        const eventData = Array.isArray(payload.data) ? payload.data[0] : payload.data;
+        let organizationId =
+          eventData?.refId && /^[0-9a-f-]{36}$/i.test(eventData.refId) ? eventData.refId : null;
+        if (!organizationId && eventData?.customer?.email) {
+          const { data: profiles } = await supabaseAdmin
+            .from("profiles")
+            .select("id")
+            .eq("email", eventData.customer.email)
+            .limit(2);
+          if (profiles?.length === 1 && profiles[0]) {
+            const { data: memberships } = await supabaseAdmin
+              .from("organization_members")
+              .select("organization_id")
+              .eq("user_id", profiles[0].id)
+              .limit(2);
+            if (memberships?.length === 1 && memberships[0]) organizationId = memberships[0].organization_id;
+          }
+        }
         const eventType = payload.event ?? "unknown";
 
         const statusByEvent: Record<string, string> = {
-          "subscription.created": "active",
-          "subscription.activated": "active",
-          "subscription.renewed": "active",
-          "payment.approved": "active",
-          "payment.pending": "payment_pending",
-          "payment.failed": "past_due",
-          "subscription.payment_failed": "past_due",
-          "subscription.canceled": "canceled",
-          "subscription.cancelled": "canceled",
-          "subscription.expired": "expired",
-          "subscription.suspended": "suspended",
+          purchase_approved: "active",
+          subscription_created: "active",
+          subscription_renewed: "active",
+          pix_gerado: "payment_pending",
+          boleto_gerado: "payment_pending",
+          purchase_refused: "past_due",
+          subscription_renewal_refused: "past_due",
+          subscription_late: "past_due",
+          subscription_canceled: "canceled",
+          refund: "canceled",
+          chargeback: "suspended",
+          subscription_paused: "suspended",
         };
         const nextStatus = statusByEvent[eventType];
 
         try {
           if (organizationId && nextStatus) {
-            const planCode = payload.plan ?? payload.plan_code;
-            const subscriptionId = payload.subscription_id ?? payload.id;
-            const customerId = payload.customer_id ?? payload.customer?.id;
-            const periodEnd = payload.period_end ?? payload.current_period_end;
+            const planCode = eventData?.plan ?? eventData?.plan_code;
+            const subscriptionId = eventData?.subscription?.id ?? eventData?.id;
+            const customerId = eventData?.customer?.id;
+            const periodEnd =
+              eventData?.subscription?.current_period_end ??
+              eventData?.period_end ??
+              eventData?.current_period_end;
+            const externalId = eventData?.id ?? subscriptionId;
+            const { data: existingEvent } = await supabaseAdmin
+              .from("billing_events")
+              .select("id")
+              .eq("provider", "cakto")
+              .eq("external_id", externalId ?? "")
+              .eq("event_type", eventType)
+              .maybeSingle();
+            if (existingEvent) {
+              return new Response(JSON.stringify({ received: true, duplicate: true }), {
+                headers: { "Content-Type": "application/json" },
+              });
+            }
             const { error } = await supabaseAdmin
               .from("subscriptions")
               .update({
@@ -94,7 +156,7 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
             organization_id: organizationId,
             provider: "cakto",
             event_type: eventType,
-            external_id: payload.subscription_id ?? payload.id ?? null,
+            external_id: eventData?.id ?? null,
             status: nextStatus ? "processed" : "ignored",
             payload: payload as never,
           });

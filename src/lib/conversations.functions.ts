@@ -249,7 +249,7 @@ export const sendHumanMessage = createServerFn({ method: "POST" })
         : conversation.leads?.phone;
       if (!phone) throw new Error("Este lead não possui telefone para receber a mensagem.");
       const { sendWhatsAppText } = await import("@/lib/whatsapp.server");
-      await sendWhatsAppText(phone, data.message);
+      await sendWhatsAppText(data.organizationId, phone, data.message);
     }
     const { error } = await context.supabase.from("conversation_messages").insert({
       organization_id: data.organizationId,

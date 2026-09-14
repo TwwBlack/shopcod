@@ -27,6 +27,20 @@ export const listLeads = createServerFn({ method: "GET" })
     return leads;
   });
 
+export const listLeadConversations = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ organizationId: z.string().uuid(), leadId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: conversations, error } = await context.supabase
+      .from("conversations")
+      .select("id, title, mode, last_message_at")
+      .eq("organization_id", data.organizationId)
+      .eq("lead_id", data.leadId)
+      .order("last_message_at", { ascending: false });
+    if (error) throw new Error("Não conseguimos carregar o histórico do cliente.");
+    return conversations;
+  });
+
 const leadSchema = z.object({
   id: z.string().uuid().optional(),
   organizationId: z.string().uuid(),
@@ -36,6 +50,7 @@ const leadSchema = z.object({
   status: z.enum(leadStatusValues).default("novo"),
   tags: z.array(z.string().max(30)).max(10).default([]),
   notes: z.string().max(2000).nullable().default(null),
+  avatar_url: z.string().url().nullable().default(null),
 });
 
 export const saveLead = createServerFn({ method: "POST" })

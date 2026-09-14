@@ -5,7 +5,7 @@ Plano para construir a base real de um SaaS brasileiro (não uma maquete): site 
 ## Marca
 
 Candidatos avaliados: Vendra, Zaply, Atendi, Vendex, Falaí.
-Escolha: **Vendra** — curto, fácil de falar em português, remete a venda, funciona como logo e não prende o produto ao WhatsApp. O domínio shopcod.com.br segue como infraestrutura da empresa; a disponibilidade de qualquer domínio novo não será afirmada sem verificação.
+Escolha: **Vendra** — curto, fácil de falar em português, remete a venda, funciona como logo e não prende o produto ao WhatsApp. O ambiente temporário atual usa shopcod.lovable.app; a transferência para domínio próprio está pausada.
 
 ## Regra de honestidade
 

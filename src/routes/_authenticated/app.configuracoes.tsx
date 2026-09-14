@@ -3,16 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
-import { LoadingState, PageHeader } from "@/components/app/states";
+import { PageHeader } from "@/components/app/states";
 import { IntegrationStatusBadge } from "@/components/app/status-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { getIntegrationReport } from "@/lib/integrations.functions";
-import { checkWhatsappConnection, getWhatsappStatus } from "@/lib/whatsapp.functions";
+import { checkWhatsappConnection, disconnectWhatsapp, getWhatsappStatus } from "@/lib/whatsapp.functions";
 import { saveBusinessProfile } from "@/lib/workspace.functions";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/app/configuracoes")({
   component: SettingsPage,
@@ -25,7 +26,7 @@ function SettingsPage() {
 
   const fetchWhatsapp = useServerFn(getWhatsappStatus);
   const checkWhatsapp = useServerFn(checkWhatsappConnection);
-  const fetchIntegrations = useServerFn(getIntegrationReport);
+  const disconnect = useServerFn(disconnectWhatsapp);
   const persistBusiness = useServerFn(saveBusinessProfile);
 
   const [name, setName] = useState(workspace?.organization?.name ?? "");
@@ -35,11 +36,7 @@ function SettingsPage() {
     queryKey: ["whatsapp", organizationId],
     enabled: Boolean(organizationId),
     queryFn: () => fetchWhatsapp({ data: { organizationId: organizationId! } }),
-  });
-
-  const integrations = useQuery({
-    queryKey: ["integrations"],
-    queryFn: () => fetchIntegrations({ data: undefined as never }),
+    refetchInterval: 4000,
   });
 
   const check = useMutation({
@@ -92,21 +89,42 @@ function SettingsPage() {
             <p className="mt-1 text-sm text-muted-foreground">
               {whatsapp.data?.credentials.configured
                 ? "Credenciais presentes nesta instalação."
-                : "Seu WhatsApp ainda não está conectado."}
+                : whatsapp.data?.provider === "evolution_api"
+                  ? "Conecte seu WhatsApp pessoal ou comercial por QR Code."
+                  : "Seu WhatsApp ainda não está conectado."}
             </p>
           </div>
           <IntegrationStatusBadge status={whatsapp.data?.connection?.status ?? "not_configured"} />
         </div>
 
+        <Alert className="mt-4 border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100">
+          <ShieldAlert className="size-4" aria-hidden="true" />
+          <AlertTitle>Atenção sobre a integração do WhatsApp</AlertTitle>
+          <AlertDescription>
+            <p>
+              Esta integração utiliza atualmente uma API não oficial do WhatsApp. O envio de mensagens em massa,
+              disparos para vários números desconhecidos, spam, automações excessivas ou outras práticas inadequadas
+              podem resultar em restrições, bloqueio ou até banimento do número pelo WhatsApp.
+            </p>
+            <p className="mt-2">
+              A Shopcod não se responsabiliza por bloqueios, restrições ou banimentos decorrentes do uso inadequado
+              da ferramenta. Recomendamos usar a automação com responsabilidade e enviar mensagens,
+              preferencialmente, para contatos que autorizaram o recebimento.
+            </p>
+            <p className="mt-2 font-medium">API Oficial em desenvolvimento</p>
+            <p>A integração com a API oficial do WhatsApp está em desenvolvimento e estará disponível em breve.</p>
+          </AlertDescription>
+        </Alert>
+
         {!whatsapp.data?.credentials.configured ? (
           <div className="mt-3 rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
             <p className="font-medium text-foreground">O que falta</p>
             <p className="mt-1">
-              Para receber mensagens reais é preciso uma conta na API oficial do WhatsApp Business e
-              estas credenciais no servidor: {whatsapp.data?.credentials.missing.join(", ")}.
+              Para receber mensagens reais, a Evolution API precisa estar configurada no servidor com:
+              {" "}{whatsapp.data?.credentials.missing.join(", ")}.
             </p>
             <p className="mt-2">
-              O endereço de webhook já está pronto: <code>{whatsapp.data?.webhookPath}</code>
+              O endereço de webhook do SaaS é: <code>{whatsapp.data?.webhookPath}</code>
             </p>
           </div>
         ) : null}
@@ -117,47 +135,30 @@ function SettingsPage() {
           onClick={() => check.mutate()}
           disabled={check.isPending}
         >
-          {check.isPending ? "Verificando…" : "Verificar conexão"}
+          {check.isPending ? "Preparando conexão…" : "Conectar WhatsApp"}
         </Button>
+        {whatsapp.data?.connection?.status === "connecting" && check.data?.qrCode?.base64 ? (
+          <div className="mt-4 max-w-xs rounded-lg border border-border bg-background p-4">
+            <p className="text-sm font-medium">Escaneie o QR Code com seu WhatsApp</p>
+            <img className="mt-3 aspect-square w-full" src={check.data.qrCode.base64} alt="QR Code para conectar o WhatsApp" />
+          </div>
+        ) : null}
+        {whatsapp.data?.connection?.status === "connected" ? (
+          <Button
+            className="mt-4 ml-2"
+            variant="outline"
+            onClick={async () => {
+              const result = await disconnect({ data: { organizationId: organizationId! } });
+              setNotice(result.message);
+              void queryClient.invalidateQueries({ queryKey: ["whatsapp"] });
+            }}
+          >
+            Desconectar WhatsApp
+          </Button>
+        ) : null}
         {whatsapp.data?.connection?.last_error ? (
           <p className="mt-2 text-sm text-destructive">{whatsapp.data.connection.last_error}</p>
         ) : null}
-      </section>
-
-      <section className="rounded-xl border border-border bg-card p-5">
-        <h2 className="text-base font-semibold">Integrações</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Situação real de cada serviço externo. Nada aparece como conectado sem credencial válida.
-        </p>
-        {integrations.isLoading ? (
-          <div className="mt-4">
-            <LoadingState rows={2} />
-          </div>
-        ) : (
-          <ul className="mt-4 space-y-3">
-            {(integrations.data ?? []).map((item) => (
-              <li key={item.key} className="rounded-lg border border-border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">{item.name}</p>
-                  <IntegrationStatusBadge
-                    status={item.configured ? "connected" : "awaiting_credentials"}
-                  />
-                </div>
-                <p className="mt-1 text-sm text-muted-foreground">{item.purpose}</p>
-                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                  {item.vars.map((variable) => (
-                    <li key={variable.name}>
-                      <code>{variable.name}</code>
-                      {variable.optional ? " (opcional)" : ""} —{" "}
-                      {variable.present ? "configurada" : "não configurada"}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 text-xs text-muted-foreground">{item.docs}</p>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       {notice ? (

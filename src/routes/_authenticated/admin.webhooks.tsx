@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listWebhookEvents } from "@/lib/admin-panel.functions";
 import { formatDateTime } from "@/lib/format";
+import { brand } from "@/config/brand";
 
 export const Route = createFileRoute("/_authenticated/admin/webhooks")({
   component: AdminWebhooks,
@@ -37,13 +38,13 @@ function AdminWebhooks() {
     <div>
       <PageHeader
         title="Webhooks"
-        description="Eventos de pagamento recebidos da Cakto, com o resultado de cada processamento."
+        description="Eventos de pagamento e integrações recebidos pelo servidor, com o resultado de cada processamento."
       />
 
       <div className="mb-4 rounded-xl border border-border bg-card p-4 text-sm">
         <p className="font-medium">Endereço para configurar na Cakto</p>
         <code className="mt-1 block break-all text-xs text-muted-foreground">
-          https://shopcod.lovable.app/api/public/webhooks/cakto
+          {brand.siteUrl}/api/public/webhooks/cakto
         </code>
       </div>
 

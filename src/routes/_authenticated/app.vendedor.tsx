@@ -30,6 +30,7 @@ import {
 } from "@/lib/agent.functions";
 import { saveBusinessProfile } from "@/lib/workspace.functions";
 import { limitLine } from "@/lib/plan-catalog";
+import { uploadMedia } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/_authenticated/app/vendedor")({
   component: AgentPage,
@@ -60,6 +61,7 @@ type AgentRow = {
   custom_instructions: string | null;
   handoff_rules: string | null;
   is_active: boolean;
+  avatar_url: string | null;
 };
 
 function AgentPage() {
@@ -76,6 +78,7 @@ function AgentPage() {
 
   const addAgent = useServerFn(createAgent);
   const dropAgent = useServerFn(deleteAgent);
+  const upload = useServerFn(uploadMedia);
   const toggleAgent = useServerFn(setAgentActive);
 
   const limit = Number(entitlements?.limits?.["agentes"] ?? 0);
@@ -172,7 +175,10 @@ function AgentPage() {
                 onClick={() => setSelectedId(agent.id)}
                 aria-pressed={selected?.id === agent.id}
               >
-                <span className="text-sm font-medium">{agent.name}</span>
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  {agent.avatar_url ? <img src={agent.avatar_url} alt="" className="size-8 rounded-full object-cover" /> : <span className="grid size-8 place-items-center rounded-full bg-muted">{agent.name.slice(0, 1)}</span>}
+                  {agent.name}
+                </span>
                 <span className="block text-xs text-muted-foreground">{agent.role_title}</span>
               </button>
               <div className="flex items-center gap-2">
@@ -219,6 +225,7 @@ function AgentEditor({
 
   const persistAgent = useServerFn(saveAgent);
   const persistBusiness = useServerFn(saveBusinessProfile);
+  const upload = useServerFn(uploadMedia);
   const fetchKnowledge = useServerFn(listKnowledge);
   const createKnowledge = useServerFn(addKnowledge);
   const dropKnowledge = useServerFn(removeKnowledge);
@@ -231,6 +238,7 @@ function AgentEditor({
     greeting: agent.greeting ?? "",
     custom_instructions: agent.custom_instructions ?? "",
     handoff_rules: agent.handoff_rules ?? "",
+    avatar_url: agent.avatar_url ?? "",
   });
   const [businessForm, setBusinessForm] = useState({
     description: business?.description ?? "",
@@ -262,10 +270,14 @@ function AgentEditor({
           greeting: agentForm.greeting || null,
           custom_instructions: agentForm.custom_instructions || null,
           handoff_rules: agentForm.handoff_rules || null,
+          avatar_url: agentForm.avatar_url.startsWith("data:") ? null : agentForm.avatar_url || null,
           is_active: agent.is_active,
         },
       });
       await persistBusiness({ data: { organizationId, ...businessForm } });
+      if (agentForm.avatar_url.startsWith("data:")) {
+        await upload({ data: { organizationId, entity: "agent", entityId: agent.id, dataUrl: agentForm.avatar_url } });
+      }
     },
     onSuccess: () => {
       setStatus("Alterações salvas.");
@@ -298,6 +310,13 @@ function AgentEditor({
         </TabsList>
 
         <TabsContent value="perfil" className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5">
+          <div className="space-y-2">
+            <Label htmlFor="agentAvatar">Foto ou avatar</Label>
+            <div className="flex items-center gap-3">
+              {agentForm.avatar_url ? <img src={agentForm.avatar_url} alt="Prévia do vendedor" className="size-14 rounded-full object-cover" /> : <div className="grid size-14 place-items-center rounded-full bg-muted">{agentForm.name.slice(0, 1)}</div>}
+              <Input id="agentAvatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => setAgentForm((current) => ({ ...current, avatar_url: String(reader.result) })); reader.readAsDataURL(file); }} />
+            </div>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="agentName">Nome</Label>
@@ -447,7 +466,8 @@ function AgentEditor({
             <Label htmlFor="custom_instructions">Instruções adicionais</Label>
             <Textarea
               id="custom_instructions"
-              rows={4}
+              rows={12}
+              className="min-h-64 resize-y"
               value={agentForm.custom_instructions}
               onChange={(event) =>
                 setAgentForm({ ...agentForm, custom_instructions: event.target.value })

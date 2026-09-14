@@ -7,6 +7,7 @@ import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getAdminOverview, savePlan, saveSetting, testCaktoConnection } from "@/lib/admin.functions";
+import { getIntegrationReport } from "@/lib/integrations.functions";
 import { formatBRL } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin/configuracoes")({
@@ -18,6 +19,7 @@ function AdminSettings() {
   const persistPlan = useServerFn(savePlan);
   const persistSetting = useServerFn(saveSetting);
   const runCaktoTest = useServerFn(testCaktoConnection);
+  const fetchIntegrations = useServerFn(getIntegrationReport);
   const [notice, setNotice] = useState<string | null>(null);
   const [trialDays, setTrialDays] = useState("");
   const [testingCakto, setTestingCakto] = useState(false);
@@ -27,6 +29,7 @@ function AdminSettings() {
     retry: false,
     queryFn: () => fetchOverview({ data: undefined as never }),
   });
+  const integrations = useQuery({ queryKey: ["admin-integrations"], queryFn: () => fetchIntegrations({ data: undefined as never }) });
 
   if (overview.isLoading) return <LoadingState rows={3} />;
   if (overview.isError || !overview.data)
@@ -130,6 +133,18 @@ function AdminSettings() {
           ))}
         </ul>
       </div>
+
+      <section className="mt-6 rounded-xl border border-border bg-card p-4">
+        <h2 className="text-sm font-semibold">Diagnóstico das integrações</h2>
+        <ul className="mt-3 space-y-2">
+          {(integrations.data ?? []).map((item) => (
+            <li key={item.key} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-2 last:border-0">
+              <div><p className="text-sm font-medium">{item.name}</p><p className="text-xs text-muted-foreground">{item.docs}</p></div>
+              <span className="text-xs text-muted-foreground">{item.configured ? "Configurada" : "Pendente"} · {item.vars.filter((variable) => variable.present).length}/{item.vars.length} variáveis</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {notice ? (
         <p role="status" className="mt-4 text-sm text-muted-foreground">

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { cancelSubscription, getSubscription, startCheckout } from "@/lib/billing.functions";
 import { formatBRL, formatDate } from "@/lib/format";
+import { LIMIT_ORDER, limitLine } from "@/lib/plan-catalog";
 
 export const Route = createFileRoute("/_authenticated/app/assinatura")({
   component: SubscriptionPage,
@@ -138,6 +139,7 @@ function SubscriptionPage() {
               </span>
             ) : null}
             <h2 className="text-base font-semibold">{plan.name}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
             <p className="mt-1 text-2xl font-semibold">
               {formatBRL(period === "monthly" ? plan.price_month_cents : plan.price_year_cents)}
               <span className="text-sm font-normal text-muted-foreground">
@@ -147,6 +149,15 @@ function SubscriptionPage() {
             <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
               {(plan.features as string[]).map((feature) => (
                 <li key={feature}>· {feature}</li>
+              ))}
+            </ul>
+            <ul className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
+              {LIMIT_ORDER.filter(
+                (key) => (plan.limits as Record<string, number> | null)?.[key] !== undefined,
+              ).map((key) => (
+                <li key={key}>
+                  {limitLine(key, Number((plan.limits as Record<string, number>)[key]))}
+                </li>
               ))}
             </ul>
             <Button

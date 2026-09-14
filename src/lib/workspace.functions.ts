@@ -208,6 +208,8 @@ export const bootstrapOrganization = createServerFn({ method: "POST" })
     });
     await supabaseAdmin.from("whatsapp_connections").insert({
       organization_id: org.id,
+      provider: "evolution_api",
+      provider_instance_name: `vendra-${org.id}`,
       status: "not_configured",
     });
     await supabaseAdmin.from("analytics_events").insert([

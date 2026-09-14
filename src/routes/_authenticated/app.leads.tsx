@@ -23,7 +23,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { listLeads, saveLead } from "@/lib/leads.functions";
+import { listLeadConversations, listLeads, saveLead } from "@/lib/leads.functions";
+import { uploadMedia } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/_authenticated/app/leads")({
   component: LeadsPage,
@@ -39,21 +40,41 @@ const statuses = [
   { value: "perdido", label: "Perdido" },
 ] as const;
 
+type LeadRow = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  status: string;
+  tags: string[];
+  notes: string | null;
+  avatar_url: string | null;
+  created_at: string;
+};
+
 function LeadsPage() {
   const { data: workspace } = useWorkspace();
   const organizationId = workspace?.organization?.id;
   const queryClient = useQueryClient();
 
   const fetchLeads = useServerFn(listLeads);
+  const fetchConversations = useServerFn(listLeadConversations);
   const persist = useServerFn(saveLead);
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", status: "novo" });
+  const [selectedLead, setSelectedLead] = useState<LeadRow | null>(null);
+  const upload = useServerFn(uploadMedia);
 
   const leads = useQuery({
     queryKey: ["leads", organizationId],
     enabled: Boolean(organizationId),
     queryFn: () => fetchLeads({ data: { organizationId: organizationId! } }),
+  });
+  const profileConversations = useQuery({
+    queryKey: ["lead-conversations", organizationId, selectedLead?.id],
+    enabled: Boolean(organizationId && selectedLead?.id),
+    queryFn: () => fetchConversations({ data: { organizationId: organizationId!, leadId: selectedLead!.id } }),
   });
 
   const save = useMutation({
@@ -78,17 +99,18 @@ function LeadsPage() {
   });
 
   const updateStatus = useMutation({
-    mutationFn: (input: { id: string; name: string; status: string }) =>
+    mutationFn: (input: LeadRow & { nextStatus: string }) =>
       persist({
         data: {
           id: input.id,
           organizationId: organizationId!,
           name: input.name,
-          phone: null,
-          email: null,
-          status: input.status as "novo",
-          tags: [],
-          notes: null,
+          phone: input.phone,
+          email: input.email,
+          status: input.nextStatus as "novo",
+          tags: input.tags,
+          notes: input.notes,
+          avatar_url: input.avatar_url,
         },
       }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["leads"] }),
@@ -128,13 +150,14 @@ function LeadsPage() {
                   {items.map((lead) => (
                     <li key={lead.id} className="rounded-lg border border-border p-3">
                       <p className="text-sm font-medium">{lead.name}</p>
+                      <button type="button" className="mt-2 text-xs text-primary" onClick={() => setSelectedLead(lead)}>Ver perfil do cliente</button>
                       {lead.phone ? (
                         <p className="text-xs text-muted-foreground">{lead.phone}</p>
                       ) : null}
                       <Select
                         value={lead.status}
                         onValueChange={(value) =>
-                          updateStatus.mutate({ id: lead.id, name: lead.name, status: value })
+                          updateStatus.mutate({ ...lead, nextStatus: value })
                         }
                       >
                         <SelectTrigger className="mt-2 h-8 text-xs" aria-label="Mudar etapa">
@@ -188,6 +211,23 @@ function LeadsPage() {
               Salvar
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(selectedLead)} onOpenChange={(value) => !value && setSelectedLead(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Perfil do cliente</DialogTitle></DialogHeader>
+          {selectedLead ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                {selectedLead.avatar_url ? <img src={selectedLead.avatar_url} alt="" className="size-16 rounded-full object-cover" /> : <div className="grid size-16 place-items-center rounded-full bg-muted text-lg">{selectedLead.name.slice(0, 1)}</div>}
+                <div><p className="font-medium">{selectedLead.name}</p><p className="text-sm text-muted-foreground">{selectedLead.phone ?? "Telefone não informado"}</p><p className="text-xs text-muted-foreground">Cadastro: {new Date(selectedLead.created_at).toLocaleDateString("pt-BR")}</p></div>
+              </div>
+              <div className="grid gap-2 text-sm"><p><strong>Status:</strong> {statuses.find((item) => item.value === selectedLead.status)?.label}</p><p><strong>Tags:</strong> {selectedLead.tags?.length ? selectedLead.tags.join(", ") : "Nenhuma"}</p><p><strong>Observações:</strong> {selectedLead.notes ?? "Nenhuma"}</p></div>
+              <div><p className="text-sm font-medium">Conversas relacionadas</p><ul className="mt-2 space-y-2 text-sm text-muted-foreground">{(profileConversations.data ?? []).map((conversation) => <li key={conversation.id} className="rounded border border-border p-2">{conversation.title ?? "Conversa"} · {conversation.mode} · {new Date(conversation.last_message_at).toLocaleDateString("pt-BR")}</li>)}{!profileConversations.data?.length ? <li>Nenhuma conversa encontrada.</li> : null}</ul></div>
+              <Input type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = async () => { await upload({ data: { organizationId: organizationId!, entity: "lead", entityId: selectedLead.id, dataUrl: String(reader.result) } }); setSelectedLead({ ...selectedLead, avatar_url: String(reader.result) }); void queryClient.invalidateQueries({ queryKey: ["leads"] }); }; reader.readAsDataURL(file); }} />
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>
