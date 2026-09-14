@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       ai_agents: {
         Row: {
+          avatar_url: string | null
           created_at: string
           custom_instructions: string | null
           greeting: string | null
@@ -28,9 +29,9 @@ export type Database = {
           personality: string
           role_title: string
           updated_at: string
-          avatar_url: string | null
         }
         Insert: {
+          avatar_url?: string | null
           created_at?: string
           custom_instructions?: string | null
           greeting?: string | null
@@ -43,9 +44,9 @@ export type Database = {
           personality?: string
           role_title?: string
           updated_at?: string
-          avatar_url?: string | null
         }
         Update: {
+          avatar_url?: string | null
           created_at?: string
           custom_instructions?: string | null
           greeting?: string | null
@@ -58,7 +59,6 @@ export type Database = {
           personality?: string
           role_title?: string
           updated_at?: string
-          avatar_url?: string | null
         }
         Relationships: [
           {
@@ -109,19 +109,16 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
-          avatar_url: string | null
           value: Json
         }
         Insert: {
           key: string
           updated_at?: string
-          avatar_url?: string | null
           value: Json
         }
         Update: {
           key?: string
           updated_at?: string
-          avatar_url?: string | null
           value?: Json
         }
         Relationships: []
@@ -946,8 +943,8 @@ export type Database = {
           provider_instance_name: string | null
           provider_token: string | null
           status: Database["public"]["Enums"]["integration_status"]
-          webhook_secret: string | null
           updated_at: string
+          webhook_secret: string | null
         }
         Insert: {
           created_at?: string
@@ -962,8 +959,8 @@ export type Database = {
           provider_instance_name?: string | null
           provider_token?: string | null
           status?: Database["public"]["Enums"]["integration_status"]
-          webhook_secret?: string | null
           updated_at?: string
+          webhook_secret?: string | null
         }
         Update: {
           created_at?: string
@@ -978,8 +975,8 @@ export type Database = {
           provider_instance_name?: string | null
           provider_token?: string | null
           status?: Database["public"]["Enums"]["integration_status"]
-          webhook_secret?: string | null
           updated_at?: string
+          webhook_secret?: string | null
         }
         Relationships: [
           {
