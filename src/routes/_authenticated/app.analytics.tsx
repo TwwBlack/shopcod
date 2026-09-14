@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { useWorkspace } from "@/hooks/use-workspace";
@@ -92,6 +93,26 @@ function AnalyticsPage() {
               </div>
             ))}
           </div>
+          <section className="mt-6 rounded-xl border border-border bg-card p-4">
+            <h2 className="text-sm font-semibold">Atividade real no período</h2>
+            {analytics.data!.series.some((item) => item.leads || item.conversations || item.messages) ? (
+              <div className="mt-4 h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={analytics.data!.series}>
+                    <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                    <XAxis dataKey="date" tickFormatter={(value: string) => value.slice(5)} fontSize={11} />
+                    <YAxis allowDecimals={false} fontSize={11} width={28} />
+                    <Tooltip />
+                    <Bar dataKey="leads" name="Leads" className="fill-primary" radius={3} />
+                    <Bar dataKey="conversations" name="Conversas" className="fill-success" radius={3} />
+                    <Bar dataKey="messages" name="Mensagens" className="fill-accent" radius={3} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-muted-foreground">Ainda não há dados reais para este período.</p>
+            )}
+          </section>
           {!analytics.data!.advanced ? (
             <div className="mt-6 rounded-xl border border-dashed border-border p-5">
               <p className="text-sm font-medium">

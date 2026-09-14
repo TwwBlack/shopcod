@@ -24,17 +24,18 @@ dentro dos handlers, e nunca é enviado ao navegador.
 
 A troca de provedor acontece só em `src/lib/ai/provider.server.ts`.
 
-## WhatsApp Business API (oficial)
+## WhatsApp via Evolution API (não oficial)
 
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
-| `WHATSAPP_ACCESS_TOKEN` | sim | Token permanente da conta. |
-| `WHATSAPP_PHONE_NUMBER_ID` | sim | Número emissor. |
-| `WHATSAPP_VERIFY_TOKEN` | sim | Validação do webhook. |
-| `WHATSAPP_APP_SECRET` | sim | Conferência da assinatura das mensagens. |
+| `EVOLUTION_API_URL` | sim | URL da instalação separada da Evolution API. |
+| `EVOLUTION_API_KEY` | sim | Chave global usada somente pelo servidor. |
+| `EVOLUTION_WEBHOOK_SECRET` | sim | Segredo enviado no header da webhook. |
+| `EVOLUTION_WEBHOOK_URL` | não | URL pública alternativa; o padrão usa o domínio oficial. |
 
-Webhook: `POST /api/public/webhooks/whatsapp` (verificação por `GET`).
-Sem essas variáveis a conexão fica em "Aguardando credenciais" — nunca em "Conectado".
+Webhook: `POST https://shopcod.lovable.app/api/public/webhooks/evolution`.
+As instâncias são criadas por organização e o QR Code é fornecido pela Evolution API.
+Esta integração usa WhatsApp Web/Baileys e não é a API oficial da Meta.
 
 ## Cakto (pagamentos)
 
@@ -46,7 +47,8 @@ Sem essas variáveis a conexão fica em "Aguardando credenciais" — nunca em "C
 | `CAKTO_API_BASE_URL` | não | Endereço base alternativo da API. |
 | `CAKTO_OAUTH_TOKEN_URL` | não | Endpoint de token alternativo. |
 
-Webhook: `POST /api/public/webhooks/cakto`.
+Webhook: `POST https://shopcod.lovable.app/api/public/webhooks/cakto`.
+O handler valida `X-Cakto-Timestamp` e `X-Cakto-Signature` sobre o corpo cru da requisição.
 Sem as credenciais, o checkout responde "não configurado" e nenhuma cobrança é simulada.
 
 ## Como cadastrar

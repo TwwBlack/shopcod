@@ -18,8 +18,10 @@ export type IntegrationReport = {
  */
 export const getIntegrationReport = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async (): Promise<IntegrationReport[]> =>
-    integrationSpecs.map((spec) => {
+  .handler(async ({ context }): Promise<IntegrationReport[]> => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (!isAdmin) throw new Error("Acesso restrito.");
+    return integrationSpecs.map((spec) => {
       const vars = spec.envVars.map((variable) => ({
         name: variable.name,
         description: variable.description,
@@ -34,5 +36,5 @@ export const getIntegrationReport = createServerFn({ method: "GET" })
         configured: vars.filter((item) => !item.optional).every((item) => item.present),
         vars,
       };
-    }),
-  );
+    });
+  });

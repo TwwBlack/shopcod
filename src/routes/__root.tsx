@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ThemeProvider } from "@/lib/theme";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { brand } from "@/config/brand";
 
 function NotFoundComponent() {
   return (
@@ -92,10 +93,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "Um vendedor de IA que atende seus clientes no WhatsApp enquanto você cuida do negócio.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: brand.siteUrl },
       { property: "og:locale", content: "pt_BR" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
+      { rel: "canonical", href: brand.siteUrl },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

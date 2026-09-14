@@ -3,18 +3,27 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const requiredVars = [
-  "WHATSAPP_ACCESS_TOKEN",
-  "WHATSAPP_PHONE_NUMBER_ID",
-  "WHATSAPP_VERIFY_TOKEN",
-  "WHATSAPP_APP_SECRET",
-];
+const organizationSchema = z.object({ organizationId: z.string().uuid() });
+
+function integrationStatus(state: string) {
+  if (state === "open") return "connected";
+  if (state === "connecting") return "connecting";
+  if (state === "close") return "not_configured";
+  return "error";
+}
+
+function publicConnection(connection: Record<string, unknown> | null) {
+  if (!connection) return null;
+  const { provider_token: _token, webhook_secret: _secret, ...safeConnection } = connection;
+  return safeConnection;
+}
 
 export const getWhatsappStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({ organizationId: z.string().uuid() }).parse(data))
-  .handler(async ({ data, context }) => {
-    const { data: connection } = await context.supabase
+  .inputValidator((data: unknown) => organizationSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: connection } = await supabaseAdmin
       .from("whatsapp_connections")
       .select("*")
       .eq("organization_id", data.organizationId)
@@ -22,77 +31,142 @@ export const getWhatsappStatus = createServerFn({ method: "GET" })
       .limit(1)
       .maybeSingle();
 
-    const missing = requiredVars.filter((name) => !process.env[name]);
-    return {
-      connection,
-      credentials: { configured: missing.length === 0, missing },
-      webhookPath: "/api/public/webhooks/whatsapp",
-    };
-  });
-
-/**
- * Verifies the WhatsApp credentials against the real API. It never marks the
- * connection as connected without a successful response from Meta.
- */
-export const checkWhatsappConnection = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({ organizationId: z.string().uuid() }).parse(data))
-  .handler(async ({ data, context }) => {
-    const token = process.env["WHATSAPP_ACCESS_TOKEN"];
-    const phoneId = process.env["WHATSAPP_PHONE_NUMBER_ID"];
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const update = async (status: string, error?: string, phone?: string) => {
-      await supabaseAdmin
-        .from("whatsapp_connections")
-        .update({
-          status: status as never,
-          last_error: error ?? null,
-          last_checked_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          ...(phone ? { phone_number: phone } : {}),
-        })
-        .eq("organization_id", data.organizationId);
-    };
-
-    if (!token || !phoneId) {
-      await update("awaiting_credentials", "Credenciais do WhatsApp não configuradas.");
+    if (!connection) {
       return {
-        status: "awaiting_credentials" as const,
-        message: "Seu WhatsApp ainda não está conectado: faltam as credenciais da API oficial.",
+        connection: null,
+        credentials: { configured: false, missing: ["EVOLUTION_API_URL", "EVOLUTION_API_KEY", "EVOLUTION_WEBHOOK_SECRET"] },
+        provider: "evolution_api" as const,
+        webhookPath: "/api/public/webhooks/evolution",
+        qrCode: null,
       };
     }
 
-    await update("connecting");
-    await supabaseAdmin.from("analytics_events").insert({
-      name: "whatsapp_connection_started",
-      organization_id: data.organizationId,
-      user_id: context.userId,
-    });
+    const configured = Boolean(
+      process.env["EVOLUTION_API_URL"] &&
+        process.env["EVOLUTION_API_KEY"] &&
+        process.env["EVOLUTION_WEBHOOK_SECRET"],
+    );
+    let liveStatus = connection.status;
+    if (configured && connection.provider_instance_name) {
+      try {
+        const { getEvolutionConnectionStatus } = await import("@/lib/whatsapp-evolution.server");
+        const result = await getEvolutionConnectionStatus(connection.provider_instance_name);
+        liveStatus = integrationStatus(result.status);
+        await supabaseAdmin
+          .from("whatsapp_connections")
+          .update({ status: liveStatus as never, last_checked_at: new Date().toISOString() })
+          .eq("id", connection.id)
+          .eq("organization_id", data.organizationId);
+      } catch {
+        // Keep the last known status when the provider is temporarily unavailable.
+      }
+    }
+
+    return {
+      connection: publicConnection({ ...connection, status: liveStatus }),
+      credentials: {
+        configured,
+        missing: configured ? [] : ["EVOLUTION_API_URL", "EVOLUTION_API_KEY", "EVOLUTION_WEBHOOK_SECRET"],
+      },
+      provider: "evolution_api" as const,
+      webhookPath: "/api/public/webhooks/evolution",
+      qrCode: null,
+    };
+  });
+
+export const checkWhatsappConnection = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => organizationSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: connection } = await supabaseAdmin
+      .from("whatsapp_connections")
+      .select("*")
+      .eq("organization_id", data.organizationId)
+      .limit(1)
+      .maybeSingle();
+    if (!connection) throw new Error("Conexão de WhatsApp não encontrada.");
+
+    const instanceName = connection.provider_instance_name ?? `vendra-${data.organizationId}`;
+    await supabaseAdmin
+      .from("whatsapp_connections")
+      .update({ provider: "evolution_api", provider_instance_name: instanceName, status: "connecting" })
+      .eq("id", connection.id)
+      .eq("organization_id", data.organizationId);
 
     try {
-      const response = await fetch(
-        `https://graph.facebook.com/v21.0/${phoneId}?fields=display_phone_number,verified_name`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!response.ok) throw new Error(`A API do WhatsApp respondeu ${response.status}`);
-      const payload = (await response.json()) as { display_phone_number?: string };
-      await update("connected", undefined, payload.display_phone_number);
+      const evolution = await import("@/lib/whatsapp-evolution.server");
+      const result = !connection.provider_instance_name || connection.provider !== "evolution_api"
+        ? await evolution.createEvolutionConnection(data.organizationId, instanceName)
+        : await evolution.connectEvolutionInstance(instanceName);
+      const status = integrationStatus(result.status) === "connected" ? "connected" : "connecting";
+
+      await supabaseAdmin
+        .from("whatsapp_connections")
+        .update({
+          provider: "evolution_api",
+          provider_instance_name: instanceName,
+          provider_instance_id: result.instanceId ?? connection.provider_instance_id,
+          provider_token: result.token ?? connection.provider_token,
+          status,
+          last_error: null,
+          last_checked_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", connection.id)
+        .eq("organization_id", data.organizationId);
+
       await supabaseAdmin.from("analytics_events").insert({
-        name: "whatsapp_connected",
+        name: status === "connected" ? "whatsapp_connected" : "whatsapp_connection_started",
         organization_id: data.organizationId,
         user_id: context.userId,
       });
-      return { status: "connected" as const, message: "WhatsApp conectado." };
+
+      return {
+        status: status as "connected" | "connecting",
+        message: status === "connected" ? "WhatsApp conectado." : "Escaneie o QR Code para conectar seu WhatsApp.",
+        qrCode: result.qrCode,
+      };
     } catch (error) {
       const message = String((error as Error).message);
-      await update("error", message);
+      await supabaseAdmin
+        .from("whatsapp_connections")
+        .update({ status: "error", last_error: message, last_checked_at: new Date().toISOString() })
+        .eq("id", connection.id)
+        .eq("organization_id", data.organizationId);
       await supabaseAdmin.from("integration_logs").insert({
         organization_id: data.organizationId,
         integration: "whatsapp",
         level: "error",
         message,
       });
-      return { status: "error" as const, message: "Não conseguimos validar a conexão com o WhatsApp." };
+      return { status: "error" as const, message: "Não conseguimos iniciar a conexão do WhatsApp.", qrCode: null };
+    }
+  });
+
+export const disconnectWhatsapp = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => organizationSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: connection } = await supabaseAdmin
+      .from("whatsapp_connections")
+      .select("id, provider_instance_name")
+      .eq("organization_id", data.organizationId)
+      .limit(1)
+      .maybeSingle();
+    if (!connection?.provider_instance_name) throw new Error("Nenhuma conexão do WhatsApp foi iniciada.");
+
+    try {
+      const { logoutEvolutionInstance } = await import("@/lib/whatsapp-evolution.server");
+      await logoutEvolutionInstance(connection.provider_instance_name);
+      await supabaseAdmin
+        .from("whatsapp_connections")
+        .update({ status: "not_configured", phone_number: null, last_error: null })
+        .eq("id", connection.id)
+        .eq("organization_id", data.organizationId);
+      return { ok: true, message: "WhatsApp desconectado." };
+    } catch {
+      return { ok: false, message: "Não conseguimos desconectar o WhatsApp agora." };
     }
   });

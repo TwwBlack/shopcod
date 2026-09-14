@@ -34,30 +34,23 @@ export const integrationSpecs: IntegrationSpec[] = [
   },
   {
     key: "whatsapp",
-    name: "WhatsApp Business API",
-    purpose: "Recebe e envia mensagens reais dos seus clientes.",
+    name: "WhatsApp via Evolution API",
+    purpose: "Conecta o WhatsApp da empresa por QR Code e atende mensagens reais.",
     envVars: [
       {
-        name: "WHATSAPP_ACCESS_TOKEN",
-        description: "Token permanente da conta do WhatsApp Business.",
-      },
-      { name: "WHATSAPP_PHONE_NUMBER_ID", description: "Identificador do número emissor." },
-      {
-        name: "WHATSAPP_VERIFY_TOKEN",
-        description: "Token usado para validar o webhook de entrada.",
+        name: "EVOLUTION_API_URL",
+        description: "URL da instância separada da Evolution API.",
       },
       {
-        name: "WHATSAPP_APP_SECRET",
-        description: "Segredo do app, usado para conferir a assinatura das mensagens.",
+        name: "EVOLUTION_API_KEY",
+        description: "Chave global usada somente pelo servidor para chamar a Evolution API.",
       },
       {
-        name: "WHATSAPP_ORGANIZATION_ID",
-        description:
-          "Opcional. UUID da organização que receberá eventos quando houver mais de uma conexão.",
-        optional: true,
+        name: "EVOLUTION_WEBHOOK_SECRET",
+        description: "Segredo enviado em header para autenticar eventos da Evolution API.",
       },
     ],
-    docs: "Endpoint de webhook já disponível em /api/public/webhooks/whatsapp.",
+    docs: "Endpoint de webhook: /api/public/webhooks/evolution. Integração não oficial baseada em WhatsApp Web.",
   },
   {
     key: "cakto",

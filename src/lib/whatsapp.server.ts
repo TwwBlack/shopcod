@@ -1,7 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-const graphVersion = "v21.0";
-
 type IncomingMessage = {
   id: string;
   from: string;
@@ -18,6 +16,20 @@ type WhatsAppWebhookPayload = {
       };
     }>;
   }>;
+};
+
+type EvolutionWebhookPayload = {
+  event?: string;
+  instance?: string;
+  data?: {
+    key?: { id?: string; remoteJid?: string; fromMe?: boolean };
+    pushName?: string;
+    message?: {
+      conversation?: string;
+      extendedTextMessage?: { text?: string };
+    };
+    messageType?: string;
+  };
 };
 
 function normalizePhone(phone: string) {
@@ -45,28 +57,31 @@ function getIncomingMessages(payload: WhatsAppWebhookPayload): IncomingMessage[]
   );
 }
 
-export async function sendWhatsAppText(to: string, text: string) {
-  const token = process.env["WHATSAPP_ACCESS_TOKEN"];
-  const phoneId = process.env["WHATSAPP_PHONE_NUMBER_ID"];
-  if (!token || !phoneId) throw new Error("Credenciais do WhatsApp não configuradas.");
+function getEvolutionIncomingMessage(payload: EvolutionWebhookPayload): IncomingMessage[] {
+  if (payload.event !== "messages.upsert" || !payload.data?.key?.id) return [];
+  const key = payload.data.key;
+  if (key.fromMe || !key.remoteJid || key.remoteJid.endsWith("@g.us")) return [];
+  const text = payload.data.message?.conversation ?? payload.data.message?.extendedTextMessage?.text;
+  if (!text) return [];
+  return [{
+    id: key.id,
+    from: normalizePhone(key.remoteJid.split("@")[0]),
+    text,
+    ...(payload.data.pushName ? { profileName: payload.data.pushName } : {}),
+  }];
+}
 
-  const response = await fetch(`https://graph.facebook.com/${graphVersion}/${phoneId}/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: JSON.stringify({
-      messaging_product: "whatsapp",
-      recipient_type: "individual",
-      to: normalizePhone(to),
-      type: "text",
-      text: { preview_url: false, body: text },
-    }),
-  });
-
-  if (!response.ok) {
-    const detail = await response.text();
-    console.error("[whatsapp] resposta inválida", response.status, detail.slice(0, 500));
-    throw new Error("O WhatsApp não aceitou a mensagem.");
+export async function sendWhatsAppText(organizationId: string, to: string, text: string) {
+  const { data: connection } = await supabaseAdmin
+    .from("whatsapp_connections")
+    .select("provider, provider_instance_name")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (!connection?.provider_instance_name || connection.provider !== "evolution_api") {
+    throw new Error("Nenhuma conexão Evolution está configurada para esta organização.");
   }
+  const { sendEvolutionText } = await import("@/lib/whatsapp-evolution.server");
+  await sendEvolutionText(connection.provider_instance_name, normalizePhone(to), text);
 }
 
 async function generateConversationReply(organizationId: string, conversationId: string) {
@@ -137,20 +152,21 @@ async function generateConversationReply(organizationId: string, conversationId:
 }
 
 export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
-  const messages = getIncomingMessages(payload);
+  const evolutionPayload = payload as EvolutionWebhookPayload;
+  const messages = evolutionPayload.instance
+    ? getEvolutionIncomingMessage(evolutionPayload)
+    : getIncomingMessages(payload);
   if (!messages.length) return { processed: 0 };
 
-  const configuredOrganizationId = process.env["WHATSAPP_ORGANIZATION_ID"];
-  let connectionQuery = supabaseAdmin
+  const instanceName = evolutionPayload.instance;
+  const { data: connection } = await supabaseAdmin
     .from("whatsapp_connections")
-    .select("organization_id")
-    .order("created_at")
-    .limit(1);
-  if (configuredOrganizationId)
-    connectionQuery = connectionQuery.eq("organization_id", configuredOrganizationId);
-  const { data: connection } = await connectionQuery.maybeSingle();
+    .select("organization_id, provider_instance_name")
+    .eq("provider", "evolution_api")
+    .eq("provider_instance_name", instanceName ?? "")
+    .maybeSingle();
   if (!connection?.organization_id)
-    throw new Error("Nenhuma organização está vinculada ao WhatsApp.");
+    throw new Error("A instância Evolution não está vinculada a uma organização.");
 
   let processed = 0;
   for (const message of messages) {
@@ -218,7 +234,7 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
 
     if (conversation.mode === "ai") {
       const reply = await generateConversationReply(connection.organization_id, conversation.id);
-      await sendWhatsAppText(message.from, reply);
+      await sendWhatsAppText(connection.organization_id, message.from, reply);
     }
     processed += 1;
   }

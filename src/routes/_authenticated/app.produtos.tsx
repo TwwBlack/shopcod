@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Package } from "lucide-react";
 import { useState } from "react";
+import { uploadMedia, removeMedia } from "@/lib/media.functions";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ type FormState = {
   promo: string;
   payment_link: string;
   category: string;
+  image_url: string;
 };
 
 const emptyForm: FormState = {
@@ -47,6 +49,7 @@ const emptyForm: FormState = {
   promo: "",
   payment_link: "",
   category: "",
+  image_url: "",
 };
 
 function toCents(value: string) {
@@ -63,6 +66,8 @@ function ProductsPage() {
   const persist = useServerFn(saveProduct);
   const archive = useServerFn(archiveProduct);
   const duplicate = useServerFn(duplicateProduct);
+  const upload = useServerFn(uploadMedia);
+  const removeImage = useServerFn(removeMedia);
 
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
@@ -82,8 +87,8 @@ function ProductsPage() {
   };
 
   const save = useMutation({
-    mutationFn: () =>
-      persist({
+    mutationFn: async () => {
+      const result = await persist({
         data: {
           ...(form.id ? { id: form.id } : {}),
           organizationId: organizationId!,
@@ -94,12 +99,17 @@ function ProductsPage() {
           payment_link: form.payment_link || null,
           category: form.category || null,
           sku: null,
-          image_url: null,
+          image_url: form.image_url.startsWith("data:") ? null : form.image_url || null,
           status: "active",
           is_available: true,
           extra_info: null,
         },
-      }),
+      });
+      if (form.image_url.startsWith("data:")) {
+        await upload({ data: { organizationId: organizationId!, entity: "product", entityId: result.id, dataUrl: form.image_url } });
+      }
+      return result;
+    },
     onSuccess: () => {
       setOpen(false);
       setForm(emptyForm);
@@ -154,6 +164,11 @@ function ProductsPage() {
           {products.data.map((product) => (
             <li key={product.id} className="rounded-xl border border-border bg-card p-4">
               <div className="flex items-start justify-between gap-3">
+                {product.image_url ? (
+                  <img src={product.image_url} alt="" className="mr-3 size-16 rounded-lg object-cover" />
+                ) : (
+                  <div className="mr-3 grid size-16 place-items-center rounded-lg bg-muted text-xs text-muted-foreground">Sem foto</div>
+                )}
                 <div>
                   <p className="font-medium text-foreground">{product.name}</p>
                   <p className="text-sm text-muted-foreground">
@@ -181,6 +196,7 @@ function ProductsPage() {
                         : "",
                       payment_link: product.payment_link ?? "",
                       category: product.category ?? "",
+                                          image_url: product.image_url ?? "",
                     });
                     setError(null);
                     setOpen(true);
@@ -223,6 +239,25 @@ function ProductsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="productImage">Foto do produto</Label>
+                          <div className="flex items-center gap-3">
+                            {form.image_url ? <img src={form.image_url} alt="Prévia do produto" className="size-16 rounded-lg object-cover" /> : <div className="grid size-16 place-items-center rounded-lg bg-muted text-xs text-muted-foreground">Sem foto</div>}
+                            <Input
+                              id="productImage"
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif"
+                              onChange={(event) => {
+                                const file = event.target.files?.[0];
+                                if (!file) return;
+                                const reader = new FileReader();
+                                reader.onload = () => setForm((current) => ({ ...current, image_url: String(reader.result) }));
+                                reader.readAsDataURL(file);
+                              }}
+                            />
+                            {form.id && form.image_url ? <Button type="button" size="sm" variant="ghost" onClick={() => { void removeImage({ data: { organizationId: organizationId!, entity: "product", entityId: form.id! } }); setForm({ ...form, image_url: "" }); }}>Remover</Button> : null}
+                          </div>
+                        </div>
             <div className="space-y-2">
               <Label htmlFor="name">Nome</Label>
               <Input

@@ -39,7 +39,7 @@ const faq = [
   },
   {
     q: "Como conecto meu WhatsApp?",
-    a: "A conexão usa a API oficial do WhatsApp Business. A tela de conexão mostra exatamente o que é necessário e o status real. Enquanto as credenciais não estiverem configuradas, o painel informa 'WhatsApp ainda não configurado' — nunca mostramos uma conexão que não existe.",
+    a: "A conexão usa a Evolution API por QR Code. A tela mostra o status real da sua instância e nunca apresenta uma conexão que não existe.",
   },
   {
     q: "A IA pode transferir para uma pessoa?",

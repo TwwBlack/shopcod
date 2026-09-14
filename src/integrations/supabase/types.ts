@@ -28,6 +28,7 @@ export type Database = {
           personality: string
           role_title: string
           updated_at: string
+          avatar_url: string | null
         }
         Insert: {
           created_at?: string
@@ -42,6 +43,7 @@ export type Database = {
           personality?: string
           role_title?: string
           updated_at?: string
+          avatar_url?: string | null
         }
         Update: {
           created_at?: string
@@ -56,6 +58,7 @@ export type Database = {
           personality?: string
           role_title?: string
           updated_at?: string
+          avatar_url?: string | null
         }
         Relationships: [
           {
@@ -106,16 +109,19 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
+          avatar_url: string | null
           value: Json
         }
         Insert: {
           key: string
           updated_at?: string
+          avatar_url?: string | null
           value: Json
         }
         Update: {
           key?: string
           updated_at?: string
+          avatar_url?: string | null
           value?: Json
         }
         Relationships: []
@@ -492,6 +498,7 @@ export type Database = {
       }
       leads: {
         Row: {
+          avatar_url: string | null
           created_at: string
           email: string | null
           id: string
@@ -505,6 +512,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          avatar_url?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -518,6 +526,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          avatar_url?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -933,7 +942,11 @@ export type Database = {
           organization_id: string
           phone_number: string | null
           provider: string
+          provider_instance_id: string | null
+          provider_instance_name: string | null
+          provider_token: string | null
           status: Database["public"]["Enums"]["integration_status"]
+          webhook_secret: string | null
           updated_at: string
         }
         Insert: {
@@ -945,7 +958,11 @@ export type Database = {
           organization_id: string
           phone_number?: string | null
           provider?: string
+          provider_instance_id?: string | null
+          provider_instance_name?: string | null
+          provider_token?: string | null
           status?: Database["public"]["Enums"]["integration_status"]
+          webhook_secret?: string | null
           updated_at?: string
         }
         Update: {
@@ -957,7 +974,11 @@ export type Database = {
           organization_id?: string
           phone_number?: string | null
           provider?: string
+          provider_instance_id?: string | null
+          provider_instance_name?: string | null
+          provider_token?: string | null
           status?: Database["public"]["Enums"]["integration_status"]
+          webhook_secret?: string | null
           updated_at?: string
         }
         Relationships: [

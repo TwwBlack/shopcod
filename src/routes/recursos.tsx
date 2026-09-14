@@ -86,7 +86,7 @@ const features = [
   {
     Icon: MessageSquareWarning,
     title: "WhatsApp oficial",
-    text: "Arquitetura pronta para a API oficial. A conexão depende das credenciais da sua conta.",
+    text: "Conexão por QR Code com instância própria para cada empresa.",
     status: "Aguardando credenciais",
   },
 ];
