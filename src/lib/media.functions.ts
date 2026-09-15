@@ -27,23 +27,29 @@ export const uploadMedia = createServerFn({ method: "POST" })
     const parsed = parseDataUrl(data.dataUrl);
     const table =
       data.entity === "product"
-        ? "products"
+        ? ("products" as const)
         : data.entity === "agent"
-          ? "ai_agents"
+          ? ("ai_agents" as const)
           : data.entity === "lead"
-            ? "leads"
-            : "profiles";
-    if (data.entity === "profile" && data.entityId !== context.userId) {
-      throw new Error("Você só pode alterar a sua própria foto.");
+            ? ("leads" as const)
+            : ("profiles" as const);
+    if (data.entity === "profile") {
+      if (data.entityId !== context.userId) throw new Error("Você só pode alterar a sua própria foto.");
+      const { data: ownedProfile } = await context.supabase
+        .from("profiles")
+        .select("id")
+        .eq("id", data.entityId)
+        .maybeSingle();
+      if (!ownedProfile) throw new Error("Registro não encontrado.");
+    } else {
+      const { data: owned } = await context.supabase
+        .from(table)
+        .select("id")
+        .eq("id", data.entityId)
+        .eq("organization_id", data.organizationId)
+        .maybeSingle();
+      if (!owned) throw new Error("Registro não encontrado.");
     }
-    const ownedQuery = context.supabase
-      .from(table)
-      .select("id")
-      .eq("id", data.entityId);
-    const { data: owned } = await (data.entity === "profile"
-      ? ownedQuery.maybeSingle()
-      : ownedQuery.eq("organization_id", data.organizationId).maybeSingle());
-    if (!owned) throw new Error("Registro não encontrado.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const path = `${data.organizationId}/${data.entity}/${data.entityId}.${parsed.extension}`;
