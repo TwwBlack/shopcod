@@ -12,6 +12,7 @@ import {
   Package,
   Settings,
   ShieldCheck,
+  UserRound,
   Users,
   Workflow,
 } from "lucide-react";
