@@ -38,6 +38,7 @@ import { Route as AuthenticatedAppAutomacoesRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppConfiguracoesRouteImport } from './routes/_authenticated/app.configuracoes'
 import { Route as AuthenticatedAppConversasRouteImport } from './routes/_authenticated/app.conversas'
 import { Route as AuthenticatedAppLeadsRouteImport } from './routes/_authenticated/app.leads'
+import { Route as AuthenticatedAppPerfilRouteImport } from './routes/_authenticated/app.perfil'
 import { Route as AuthenticatedAppProdutosRouteImport } from './routes/_authenticated/app.produtos'
 import { Route as AuthenticatedAppVendedorRouteImport } from './routes/_authenticated/app.vendedor'
 import { Route as ApiPublicWebhooksCaktoRouteImport } from './routes/api/public/webhooks/cakto'
@@ -197,6 +198,11 @@ const AuthenticatedAppLeadsRoute = AuthenticatedAppLeadsRouteImport.update({
   path: '/leads',
   getParentRoute: () => AuthenticatedAppRoute,
 } as any)
+const AuthenticatedAppPerfilRoute = AuthenticatedAppPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppProdutosRoute =
   AuthenticatedAppProdutosRouteImport.update({
     id: '/produtos',
@@ -254,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
   '/app/conversas': typeof AuthenticatedAppConversasRoute
   '/app/leads': typeof AuthenticatedAppLeadsRoute
+  '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/produtos': typeof AuthenticatedAppProdutosRoute
   '/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -287,6 +294,7 @@ export interface FileRoutesByTo {
   '/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
   '/app/conversas': typeof AuthenticatedAppConversasRoute
   '/app/leads': typeof AuthenticatedAppLeadsRoute
+  '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/produtos': typeof AuthenticatedAppProdutosRoute
   '/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -324,6 +332,7 @@ export interface FileRoutesById {
   '/_authenticated/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
   '/_authenticated/app/conversas': typeof AuthenticatedAppConversasRoute
   '/_authenticated/app/leads': typeof AuthenticatedAppLeadsRoute
+  '/_authenticated/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/_authenticated/app/produtos': typeof AuthenticatedAppProdutosRoute
   '/_authenticated/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -361,6 +370,7 @@ export interface FileRouteTypes {
     | '/app/configuracoes'
     | '/app/conversas'
     | '/app/leads'
+    | '/app/perfil'
     | '/app/produtos'
     | '/app/vendedor'
     | '/admin/'
@@ -394,6 +404,7 @@ export interface FileRouteTypes {
     | '/app/configuracoes'
     | '/app/conversas'
     | '/app/leads'
+    | '/app/perfil'
     | '/app/produtos'
     | '/app/vendedor'
     | '/admin'
@@ -430,6 +441,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/configuracoes'
     | '/_authenticated/app/conversas'
     | '/_authenticated/app/leads'
+    | '/_authenticated/app/perfil'
     | '/_authenticated/app/produtos'
     | '/_authenticated/app/vendedor'
     | '/_authenticated/admin/'
@@ -664,6 +676,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppLeadsRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/_authenticated/app/perfil': {
+      id: '/_authenticated/app/perfil'
+      path: '/perfil'
+      fullPath: '/app/perfil'
+      preLoaderRoute: typeof AuthenticatedAppPerfilRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
     '/_authenticated/app/produtos': {
       id: '/_authenticated/app/produtos'
       path: '/produtos'
@@ -728,6 +747,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppConfiguracoesRoute: typeof AuthenticatedAppConfiguracoesRoute
   AuthenticatedAppConversasRoute: typeof AuthenticatedAppConversasRoute
   AuthenticatedAppLeadsRoute: typeof AuthenticatedAppLeadsRoute
+  AuthenticatedAppPerfilRoute: typeof AuthenticatedAppPerfilRoute
   AuthenticatedAppProdutosRoute: typeof AuthenticatedAppProdutosRoute
   AuthenticatedAppVendedorRoute: typeof AuthenticatedAppVendedorRoute
   AuthenticatedAppIndexRoute: typeof AuthenticatedAppIndexRoute
@@ -740,6 +760,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppConfiguracoesRoute: AuthenticatedAppConfiguracoesRoute,
   AuthenticatedAppConversasRoute: AuthenticatedAppConversasRoute,
   AuthenticatedAppLeadsRoute: AuthenticatedAppLeadsRoute,
+  AuthenticatedAppPerfilRoute: AuthenticatedAppPerfilRoute,
   AuthenticatedAppProdutosRoute: AuthenticatedAppProdutosRoute,
   AuthenticatedAppVendedorRoute: AuthenticatedAppVendedorRoute,
   AuthenticatedAppIndexRoute: AuthenticatedAppIndexRoute,

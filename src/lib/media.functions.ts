@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const uploadSchema = z.object({
   organizationId: z.string().uuid(),
-  entity: z.enum(["product", "agent", "lead"]),
+  entity: z.enum(["product", "agent", "lead", "profile"]),
   entityId: z.string().uuid(),
   dataUrl: z.string().max(8_000_000),
 });
@@ -25,14 +25,32 @@ export const uploadMedia = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => uploadSchema.parse(data))
   .handler(async ({ data, context }) => {
     const parsed = parseDataUrl(data.dataUrl);
-    const table = data.entity === "product" ? "products" : data.entity === "agent" ? "ai_agents" : "leads";
-    const { data: owned } = await context.supabase
-      .from(table)
-      .select("id")
-      .eq("id", data.entityId)
-      .eq("organization_id", data.organizationId)
-      .maybeSingle();
-    if (!owned) throw new Error("Registro não encontrado.");
+    const table =
+      data.entity === "product"
+        ? ("products" as const)
+        : data.entity === "agent"
+          ? ("ai_agents" as const)
+          : data.entity === "lead"
+            ? ("leads" as const)
+            : ("profiles" as const);
+    if (data.entity === "profile") {
+      if (data.entityId !== context.userId) throw new Error("Você só pode alterar a sua própria foto.");
+      const { data: ownedProfile } = await context.supabase
+        .from("profiles")
+        .select("id")
+        .eq("id", data.entityId)
+        .maybeSingle();
+      if (!ownedProfile) throw new Error("Registro não encontrado.");
+    } else {
+      const orgTable = table as "products" | "ai_agents" | "leads";
+      const { data: owned } = await context.supabase
+        .from(orgTable)
+        .select("id")
+        .eq("id", data.entityId)
+        .eq("organization_id", data.organizationId)
+        .maybeSingle();
+      if (!owned) throw new Error("Registro não encontrado.");
+    }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const path = `${data.organizationId}/${data.entity}/${data.entityId}.${parsed.extension}`;
@@ -43,11 +61,14 @@ export const uploadMedia = createServerFn({ method: "POST" })
 
     const { data: publicUrl } = supabaseAdmin.storage.from("shopcod-media").getPublicUrl(path);
     const column = data.entity === "product" ? "image_url" : "avatar_url";
-    const { error } = await supabaseAdmin
+    const update = supabaseAdmin
       .from(table)
       .update({ [column]: publicUrl.publicUrl, updated_at: new Date().toISOString() } as never)
-      .eq("id", data.entityId)
-      .eq("organization_id", data.organizationId);
+      .eq("id", data.entityId);
+    const { error } =
+      data.entity === "profile"
+        ? await update
+        : await update.eq("organization_id" as never, data.organizationId);
     if (error) throw new Error("Não conseguimos vincular a imagem.");
     return { url: publicUrl.publicUrl };
   });
