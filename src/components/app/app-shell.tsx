@@ -42,6 +42,7 @@ const navItems: NavItem[] = [
   { to: "/app/automacoes", label: "Automações", icon: Workflow },
   { to: "/app/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/app/assinatura", label: "Assinatura", icon: CreditCard },
+  { to: "/app/perfil", label: "Meu perfil", icon: UserRound },
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ];
 
