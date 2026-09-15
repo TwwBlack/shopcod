@@ -5,7 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const uploadSchema = z.object({
   organizationId: z.string().uuid(),
-  entity: z.enum(["product", "agent", "lead"]),
+  entity: z.enum(["product", "agent", "lead", "profile"]),
   entityId: z.string().uuid(),
   dataUrl: z.string().max(8_000_000),
 });
@@ -25,13 +25,24 @@ export const uploadMedia = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => uploadSchema.parse(data))
   .handler(async ({ data, context }) => {
     const parsed = parseDataUrl(data.dataUrl);
-    const table = data.entity === "product" ? "products" : data.entity === "agent" ? "ai_agents" : "leads";
-    const { data: owned } = await context.supabase
+    const table =
+      data.entity === "product"
+        ? "products"
+        : data.entity === "agent"
+          ? "ai_agents"
+          : data.entity === "lead"
+            ? "leads"
+            : "profiles";
+    if (data.entity === "profile" && data.entityId !== context.userId) {
+      throw new Error("Você só pode alterar a sua própria foto.");
+    }
+    const ownedQuery = context.supabase
       .from(table)
       .select("id")
-      .eq("id", data.entityId)
-      .eq("organization_id", data.organizationId)
-      .maybeSingle();
+      .eq("id", data.entityId);
+    const { data: owned } = await (data.entity === "profile"
+      ? ownedQuery.maybeSingle()
+      : ownedQuery.eq("organization_id", data.organizationId).maybeSingle());
     if (!owned) throw new Error("Registro não encontrado.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
