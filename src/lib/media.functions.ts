@@ -42,8 +42,9 @@ export const uploadMedia = createServerFn({ method: "POST" })
         .maybeSingle();
       if (!ownedProfile) throw new Error("Registro não encontrado.");
     } else {
+      const orgTable = table as "products" | "ai_agents" | "leads";
       const { data: owned } = await context.supabase
-        .from(table)
+        .from(orgTable)
         .select("id")
         .eq("id", data.entityId)
         .eq("organization_id", data.organizationId)
@@ -60,11 +61,14 @@ export const uploadMedia = createServerFn({ method: "POST" })
 
     const { data: publicUrl } = supabaseAdmin.storage.from("shopcod-media").getPublicUrl(path);
     const column = data.entity === "product" ? "image_url" : "avatar_url";
-    const { error } = await supabaseAdmin
+    const update = supabaseAdmin
       .from(table)
       .update({ [column]: publicUrl.publicUrl, updated_at: new Date().toISOString() } as never)
-      .eq("id", data.entityId)
-      .eq("organization_id", data.organizationId);
+      .eq("id", data.entityId);
+    const { error } =
+      data.entity === "profile"
+        ? await update
+        : await update.eq("organization_id" as never, data.organizationId);
     if (error) throw new Error("Não conseguimos vincular a imagem.");
     return { url: publicUrl.publicUrl };
   });
