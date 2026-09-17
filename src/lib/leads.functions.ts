@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { mediaUrlSchema } from "@/lib/media-url";
 
 export const leadStatusValues = [
   "novo",
@@ -50,7 +51,7 @@ const leadSchema = z.object({
   status: z.enum(leadStatusValues).default("novo"),
   tags: z.array(z.string().max(30)).max(10).default([]),
   notes: z.string().max(2000).nullable().default(null),
-  avatar_url: z.string().url().nullable().default(null),
+  avatar_url: mediaUrlSchema.nullable().default(null),
 });
 
 export const saveLead = createServerFn({ method: "POST" })

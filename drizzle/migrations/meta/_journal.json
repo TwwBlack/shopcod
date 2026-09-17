@@ -36,6 +36,13 @@
       "when": 1789272154158,
       "tag": "0004_plan_capabilities_source_of_truth",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1789641962610,
+      "tag": "0005_profile_contact_and_media_paths",
+      "breakpoints": true
     }
   ]
 }

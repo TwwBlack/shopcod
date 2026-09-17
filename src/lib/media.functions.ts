@@ -59,18 +59,19 @@ export const uploadMedia = createServerFn({ method: "POST" })
       .upload(path, parsed.buffer, { contentType: parsed.contentType, upsert: true });
     if (uploadError) throw new Error("Não conseguimos salvar a imagem.");
 
-    const { data: publicUrl } = supabaseAdmin.storage.from("shopcod-media").getPublicUrl(path);
+    // The bucket is private, so images are served through our own media route.
+    const mediaUrl = `/api/public/media/${path}?v=${Date.now()}`;
     const column = data.entity === "product" ? "image_url" : "avatar_url";
     const update = supabaseAdmin
       .from(table)
-      .update({ [column]: publicUrl.publicUrl, updated_at: new Date().toISOString() } as never)
+      .update({ [column]: mediaUrl, updated_at: new Date().toISOString() } as never)
       .eq("id", data.entityId);
     const { error } =
       data.entity === "profile"
         ? await update
         : await update.eq("organization_id" as never, data.organizationId);
     if (error) throw new Error("Não conseguimos vincular a imagem.");
-    return { url: publicUrl.publicUrl };
+    return { url: mediaUrl };
   });
 
 export const removeMedia = createServerFn({ method: "POST" })

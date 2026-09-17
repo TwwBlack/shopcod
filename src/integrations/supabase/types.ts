@@ -773,6 +773,7 @@ export type Database = {
           full_name: string | null
           id: string
           last_login_at: string | null
+          phone: string | null
           theme_preference: string
           updated_at: string
         }
@@ -783,6 +784,7 @@ export type Database = {
           full_name?: string | null
           id: string
           last_login_at?: string | null
+          phone?: string | null
           theme_preference?: string
           updated_at?: string
         }
@@ -793,6 +795,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           last_login_at?: string | null
+          phone?: string | null
           theme_preference?: string
           updated_at?: string
         }
