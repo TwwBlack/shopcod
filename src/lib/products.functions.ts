@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { mediaUrlSchema } from "@/lib/media-url";
 
 const listSchema = z.object({
   organizationId: z.string().uuid(),
@@ -36,7 +37,7 @@ const productSchema = z.object({
   promo_price_cents: z.number().int().min(0).max(100000000).nullable().default(null),
   payment_link: z.string().url().max(500).nullable().default(null),
   sku: z.string().max(60).nullable().default(null),
-  image_url: z.string().url().max(500).nullable().default(null),
+  image_url: mediaUrlSchema.nullable().default(null),
   category: z.string().max(60).nullable().default(null),
   status: z.enum(["active", "draft", "archived"]).default("active"),
   is_available: z.boolean().default(true),
