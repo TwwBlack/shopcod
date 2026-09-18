@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -67,9 +68,8 @@ function RedefinirSenha() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="senha">Nova senha</Label>
-            <Input
+            <PasswordInput
               id="senha"
-              type="password"
               autoComplete="new-password"
               required
               value={password}

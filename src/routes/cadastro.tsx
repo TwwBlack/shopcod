@@ -6,6 +6,7 @@ import { z } from "zod";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
@@ -169,9 +170,8 @@ function Cadastro() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="senha">Senha</Label>
-          <Input
+          <PasswordInput
             id="senha"
-            type="password"
             autoComplete="new-password"
             aria-invalid={Boolean(errors["password"])}
             value={password}
@@ -185,9 +185,8 @@ function Cadastro() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmar-senha">Confirmar senha</Label>
-          <Input
+          <PasswordInput
             id="confirmar-senha"
-            type="password"
             autoComplete="new-password"
             aria-invalid={Boolean(errors["confirmPassword"])}
             value={confirmPassword}

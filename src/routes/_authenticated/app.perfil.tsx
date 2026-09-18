@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/use-session";
 import { useWorkspace, useRefreshWorkspace } from "@/hooks/use-workspace";
@@ -256,9 +257,8 @@ function ProfilePage() {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="w-full max-w-sm space-y-2">
             <Label htmlFor="newPassword">Nova senha</Label>
-            <Input
+            <PasswordInput
               id="newPassword"
-              type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
