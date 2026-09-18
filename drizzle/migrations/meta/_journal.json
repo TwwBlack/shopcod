@@ -43,6 +43,13 @@
       "when": 1789641962610,
       "tag": "0005_profile_contact_and_media_paths",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1789744481325,
+      "tag": "0006_restrict_app_settings_read",
+      "breakpoints": true
     }
   ]
 }
