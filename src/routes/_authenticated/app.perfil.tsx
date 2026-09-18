@@ -135,7 +135,14 @@ function ProfilePage() {
     const { error } = await supabase.auth.updateUser({ password });
     setSaving(false);
     if (error) {
-      setNotice("Não conseguimos trocar a senha. Use pelo menos 6 caracteres.");
+      const raw = error.message.toLowerCase();
+      setNotice(
+        raw.includes("weak") || raw.includes("pwned") || raw.includes("leak") || raw.includes("compromis")
+          ? "Essa senha é muito comum e já apareceu em vazamentos. Escolha outra senha."
+          : raw.includes("characters") || raw.includes("should be at least")
+            ? "Use uma senha com pelo menos 8 caracteres."
+            : "Não conseguimos trocar a senha agora. Tente outra combinação de letras, números e símbolos.",
+      );
       return;
     }
     setPassword("");
