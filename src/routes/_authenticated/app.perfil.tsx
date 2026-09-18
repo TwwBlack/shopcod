@@ -271,7 +271,7 @@ function ProfilePage() {
               autoComplete="new-password"
             />
           </div>
-          <Button variant="outline" onClick={() => void changePassword()} disabled={saving || password.length < 6}>
+          <Button variant="outline" onClick={() => void changePassword()} disabled={saving || password.length < 8}>
             Trocar senha
           </Button>
         </div>
