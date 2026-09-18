@@ -6,6 +6,7 @@ import { z } from "zod";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
@@ -72,13 +73,17 @@ function Cadastro() {
     setLoading(false);
     if (error) {
       const raw = error.message.toLowerCase();
-      const message = raw.includes("registered")
+      const message = raw.includes("registered") || raw.includes("already")
         ? "Este e-mail já está cadastrado."
-        : raw.includes("password")
-          ? "Escolha uma senha mais forte, com pelo menos 8 caracteres."
-          : raw.includes("email")
-            ? "Digite um e-mail válido."
-            : "Não conseguimos criar sua conta agora. Tente novamente.";
+        : raw.includes("weak") || raw.includes("pwned") || raw.includes("leak") || raw.includes("compromis")
+          ? "Essa senha é muito comum e já apareceu em vazamentos. Escolha outra senha."
+          : raw.includes("characters") || raw.includes("should be at least")
+            ? "Use uma senha com pelo menos 8 caracteres."
+            : raw.includes("password")
+              ? "Não conseguimos aceitar essa senha. Tente outra combinação de letras, números e símbolos."
+              : raw.includes("email")
+                ? "Digite um e-mail válido."
+                : "Não conseguimos criar sua conta agora. Tente novamente.";
       setErrors({ form: message });
       toast.error(message);
       return;
@@ -165,9 +170,8 @@ function Cadastro() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="senha">Senha</Label>
-          <Input
+          <PasswordInput
             id="senha"
-            type="password"
             autoComplete="new-password"
             aria-invalid={Boolean(errors["password"])}
             value={password}
@@ -181,9 +185,8 @@ function Cadastro() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmar-senha">Confirmar senha</Label>
-          <Input
+          <PasswordInput
             id="confirmar-senha"
-            type="password"
             autoComplete="new-password"
             aria-invalid={Boolean(errors["confirmPassword"])}
             value={confirmPassword}

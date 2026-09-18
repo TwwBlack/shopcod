@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/use-session";
 import { useWorkspace, useRefreshWorkspace } from "@/hooks/use-workspace";
@@ -134,7 +135,14 @@ function ProfilePage() {
     const { error } = await supabase.auth.updateUser({ password });
     setSaving(false);
     if (error) {
-      setNotice("Não conseguimos trocar a senha. Use pelo menos 6 caracteres.");
+      const raw = error.message.toLowerCase();
+      setNotice(
+        raw.includes("weak") || raw.includes("pwned") || raw.includes("leak") || raw.includes("compromis")
+          ? "Essa senha é muito comum e já apareceu em vazamentos. Escolha outra senha."
+          : raw.includes("characters") || raw.includes("should be at least")
+            ? "Use uma senha com pelo menos 8 caracteres."
+            : "Não conseguimos trocar a senha agora. Tente outra combinação de letras, números e símbolos.",
+      );
       return;
     }
     setPassword("");
@@ -256,15 +264,14 @@ function ProfilePage() {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="w-full max-w-sm space-y-2">
             <Label htmlFor="newPassword">Nova senha</Label>
-            <Input
+            <PasswordInput
               id="newPassword"
-              type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
             />
           </div>
-          <Button variant="outline" onClick={() => void changePassword()} disabled={saving || password.length < 6}>
+          <Button variant="outline" onClick={() => void changePassword()} disabled={saving || password.length < 8}>
             Trocar senha
           </Button>
         </div>
