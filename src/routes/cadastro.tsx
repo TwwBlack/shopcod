@@ -72,13 +72,17 @@ function Cadastro() {
     setLoading(false);
     if (error) {
       const raw = error.message.toLowerCase();
-      const message = raw.includes("registered")
+      const message = raw.includes("registered") || raw.includes("already")
         ? "Este e-mail já está cadastrado."
-        : raw.includes("password")
-          ? "Escolha uma senha mais forte, com pelo menos 8 caracteres."
-          : raw.includes("email")
-            ? "Digite um e-mail válido."
-            : "Não conseguimos criar sua conta agora. Tente novamente.";
+        : raw.includes("weak") || raw.includes("pwned") || raw.includes("leak") || raw.includes("compromis")
+          ? "Essa senha é muito comum e já apareceu em vazamentos. Escolha outra senha."
+          : raw.includes("characters") || raw.includes("should be at least")
+            ? "Use uma senha com pelo menos 8 caracteres."
+            : raw.includes("password")
+              ? "Não conseguimos aceitar essa senha. Tente outra combinação de letras, números e símbolos."
+              : raw.includes("email")
+                ? "Digite um e-mail válido."
+                : "Não conseguimos criar sua conta agora. Tente novamente.";
       setErrors({ form: message });
       toast.error(message);
       return;
