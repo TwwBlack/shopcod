@@ -186,9 +186,8 @@ function Cadastro() {
           />
           {errors["password"] ? (
             <p className="text-xs text-destructive">{errors["password"]}</p>
-          ) : (
-            <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
-          )}
+          ) : null}
+          <PasswordRequirements password={password} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmar-senha">Confirmar senha</Label>
