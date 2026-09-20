@@ -3,6 +3,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthShell } from "@/components/auth/auth-shell";
+import {
+  PasswordRequirements,
+  isPasswordValid,
+} from "@/components/auth/password-requirements";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
@@ -38,8 +42,8 @@ function RedefinirSenha() {
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (password.length < 8) {
-      toast.error("Use uma senha com pelo menos 8 caracteres.");
+    if (!isPasswordValid(password)) {
+      toast.error("Sua senha ainda não atende aos requisitos indicados.");
       return;
     }
     setLoading(true);
@@ -74,7 +78,7 @@ function RedefinirSenha() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
             />
-            <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
+            <PasswordRequirements password={password} />
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Salvando..." : "Salvar nova senha"}

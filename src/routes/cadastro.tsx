@@ -4,6 +4,10 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { AuthShell } from "@/components/auth/auth-shell";
+import {
+  PasswordRequirements,
+  isPasswordValid,
+} from "@/components/auth/password-requirements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -49,8 +53,8 @@ function Cadastro() {
     if (name.trim() && name.trim().length < 3) next["name"] = "Digite seu nome completo.";
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim()))
       next["email"] = "Digite um e-mail válido.";
-    if (password && password.length < 8)
-      next["password"] = "Use uma senha com pelo menos 8 caracteres.";
+    if (password && !isPasswordValid(password))
+      next["password"] = "Sua senha ainda não atende aos requisitos abaixo.";
     if (password && confirmPassword && password !== confirmPassword)
       next["confirmPassword"] = "As senhas não coincidem.";
     setErrors(next);
@@ -68,7 +72,10 @@ function Cadastro() {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: window.location.origin, data: { full_name: name } },
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        data: { full_name: name },
+      },
     });
     setLoading(false);
     if (error) {
@@ -100,7 +107,7 @@ function Cadastro() {
   async function handleGoogle() {
     void trackEvent({ data: { name: "signup_started" } });
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+      redirect_uri: `${window.location.origin}/auth/callback`,
     });
     if (result.error) {
       toast.error("Não conseguimos criar sua conta com o Google agora. Tente novamente.");
@@ -179,9 +186,8 @@ function Cadastro() {
           />
           {errors["password"] ? (
             <p className="text-xs text-destructive">{errors["password"]}</p>
-          ) : (
-            <p className="text-xs text-muted-foreground">Pelo menos 8 caracteres.</p>
-          )}
+          ) : null}
+          <PasswordRequirements password={password} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="confirmar-senha">Confirmar senha</Label>

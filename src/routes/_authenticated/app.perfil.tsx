@@ -4,6 +4,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 
 import { PageHeader } from "@/components/app/states";
+import {
+  PasswordRequirements,
+  isPasswordValid,
+} from "@/components/auth/password-requirements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -270,8 +274,13 @@ function ProfilePage() {
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
             />
+            <PasswordRequirements password={password} />
           </div>
-          <Button variant="outline" onClick={() => void changePassword()} disabled={saving || password.length < 8}>
+          <Button
+            variant="outline"
+            onClick={() => void changePassword()}
+            disabled={saving || !isPasswordValid(password)}
+          >
             Trocar senha
           </Button>
         </div>
