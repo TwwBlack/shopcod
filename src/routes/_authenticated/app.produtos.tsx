@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Package } from "lucide-react";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { useState } from "react";
 import { uploadMedia, removeMedia } from "@/lib/media.functions";
 
@@ -23,6 +24,7 @@ import { formatBRL } from "@/lib/format";
 import {
   archiveProduct,
   duplicateProduct,
+  restoreProduct,
   listProducts,
   saveProduct,
 } from "@/lib/products.functions";
@@ -40,7 +42,15 @@ type FormState = {
   payment_link: string;
   category: string;
   image_url: string;
+  status: "active" | "draft" | "archived";
 };
+
+type Tab = "active" | "archived" | "all";
+const tabs: { value: Tab; label: string }[] = [
+  { value: "active", label: "Ativos" },
+  { value: "archived", label: "Arquivados" },
+  { value: "all", label: "Todos" },
+];
 
 const emptyForm: FormState = {
   name: "",
@@ -50,6 +60,7 @@ const emptyForm: FormState = {
   payment_link: "",
   category: "",
   image_url: "",
+  status: "active",
 };
 
 function toCents(value: string) {
@@ -65,6 +76,11 @@ function ProductsPage() {
   const fetchProducts = useServerFn(listProducts);
   const persist = useServerFn(saveProduct);
   const archive = useServerFn(archiveProduct);
+  const restore = useServerFn(restoreProduct);
+  const [tab, setTab] = useState<Tab>("active");
+  const [pendingAction, setPendingAction] = useState<
+    { kind: "archive" | "restore"; id: string; name: string } | null
+  >(null);
   const duplicate = useServerFn(duplicateProduct);
   const upload = useServerFn(uploadMedia);
   const removeImage = useServerFn(removeMedia);
@@ -75,10 +91,10 @@ function ProductsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const products = useQuery({
-    queryKey: ["products", organizationId, search],
+    queryKey: ["products", organizationId, search, tab],
     enabled: Boolean(organizationId),
     queryFn: () =>
-      fetchProducts({ data: { organizationId: organizationId!, search, status: "active" } }),
+      fetchProducts({ data: { organizationId: organizationId!, search, status: tab } }),
   });
 
   const invalidate = () => {
@@ -100,7 +116,7 @@ function ProductsPage() {
           category: form.category || null,
           sku: null,
           image_url: form.image_url.startsWith("data:") ? null : form.image_url || null,
-          status: "active",
+          status: form.status,
           is_available: true,
           extra_info: null,
         },
@@ -137,6 +153,23 @@ function ProductsPage() {
         }
       />
 
+      <div role="tablist" aria-label="Filtrar produtos" className="mb-3 inline-flex rounded-lg border border-border bg-card p-1">
+        {tabs.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === item.value}
+            onClick={() => setTab(item.value)}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              tab === item.value ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
       <Input
         value={search}
         onChange={(event) => setSearch(event.target.value)}
@@ -155,9 +188,13 @@ function ProductsPage() {
       ) : !products.data?.length ? (
         <EmptyState
           icon={<Package className="size-8" aria-hidden />}
-          title="Nenhum produto cadastrado."
-          description="Cadastre o que você vende para que seu vendedor possa recomendar e enviar o link de pagamento."
-          action={<Button onClick={() => setOpen(true)}>Adicionar produto</Button>}
+          title={tab === "archived" ? "Nenhum produto arquivado." : "Nenhum produto cadastrado."}
+          description={
+            tab === "archived"
+              ? "Produtos arquivados aparecem aqui e podem ser restaurados quando quiser."
+              : "Cadastre o que você vende para que seu vendedor possa recomendar e enviar o link de pagamento."
+          }
+          action={tab === "archived" ? undefined : <Button onClick={() => setOpen(true)}>Adicionar produto</Button>}
         />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -169,8 +206,19 @@ function ProductsPage() {
                 ) : (
                   <div className="mr-3 grid size-16 place-items-center rounded-lg bg-muted text-xs text-muted-foreground">Sem foto</div>
                 )}
-                <div>
-                  <p className="font-medium text-foreground">{product.name}</p>
+                <div className="flex-1">
+                  <p className="font-medium text-foreground">
+                    {product.name}
+                    {product.status === "archived" ? (
+                      <span className="ml-2 rounded-full border border-border px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-muted-foreground">
+                        Arquivado
+                      </span>
+                    ) : product.status === "draft" ? (
+                      <span className="ml-2 rounded-full border border-border px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-muted-foreground">
+                        Rascunho
+                      </span>
+                    ) : null}
+                  </p>
                   <p className="text-sm text-muted-foreground">
                     {product.promo_price_cents
                       ? `${formatBRL(product.promo_price_cents)} (de ${formatBRL(product.price_cents)})`
@@ -196,7 +244,8 @@ function ProductsPage() {
                         : "",
                       payment_link: product.payment_link ?? "",
                       category: product.category ?? "",
-                                          image_url: product.image_url ?? "",
+                      image_url: product.image_url ?? "",
+                      status: product.status,
                     });
                     setError(null);
                     setOpen(true);
@@ -217,18 +266,41 @@ function ProductsPage() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={async () => {
-                    await archive({ data: { id: product.id, organizationId: organizationId! } });
-                    invalidate();
-                  }}
+                  onClick={() =>
+                    setPendingAction({
+                      kind: product.status === "archived" ? "restore" : "archive",
+                      id: product.id,
+                      name: product.name,
+                    })
+                  }
                 >
-                  Arquivar
+                  {product.status === "archived" ? "Restaurar produto" : "Arquivar"}
                 </Button>
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        onOpenChange={(value) => !value && setPendingAction(null)}
+        title={pendingAction?.kind === "restore" ? "Restaurar produto?" : "Arquivar produto?"}
+        description={
+          pendingAction?.kind === "restore"
+            ? `"${pendingAction.name}" volta para os produtos ativos e fica disponível para o Vendedor IA.`
+            : "O produto deixará de aparecer entre os produtos ativos, mas poderá ser restaurado posteriormente."
+        }
+        confirmLabel={pendingAction?.kind === "restore" ? "Restaurar" : "Arquivar"}
+        onConfirm={async () => {
+          if (!pendingAction) return;
+          const payload = { data: { id: pendingAction.id, organizationId: organizationId! } };
+          if (pendingAction.kind === "restore") await restore(payload);
+          else await archive(payload);
+          setPendingAction(null);
+          invalidate();
+        }}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
