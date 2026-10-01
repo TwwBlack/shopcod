@@ -91,10 +91,23 @@ export const archiveProduct = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("products")
-      .update({ status: "archived" })
+      .update({ status: "archived", updated_at: new Date().toISOString() })
       .eq("id", data.id)
       .eq("organization_id", data.organizationId);
     if (error) throw new Error("Não conseguimos arquivar o produto.");
+    return { ok: true };
+  });
+
+export const restoreProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => idSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase
+      .from("products")
+      .update({ status: "active", updated_at: new Date().toISOString() })
+      .eq("id", data.id)
+      .eq("organization_id", data.organizationId);
+    if (error) throw new Error("Não conseguimos restaurar o produto.");
     return { ok: true };
   });
 
