@@ -170,6 +170,17 @@ export const bootstrapOrganization = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error || !org) throw new Error("Não conseguimos criar sua empresa agora.");
+    {
+      const { notifyPlatformAdmins } = await import("@/lib/notify.server");
+      await notifyPlatformAdmins({
+        type: "new_organization",
+        title: "Nova organização criada",
+        message: `A empresa "${data.businessName}" foi criada.`,
+        link: "/admin/usuarios",
+        entityType: "organization",
+        entityId: org.id,
+      });
+    }
 
     const { error: memberError } = await supabaseAdmin
       .from("organization_members")

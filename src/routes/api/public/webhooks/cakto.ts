@@ -150,6 +150,55 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
               })
               .eq("organization_id", organizationId);
             if (error) throw error;
+
+            // Only confirmed Cakto events reach this point (signature + secret verified).
+            const adminEvents: Record<string, { type: string; title: string }> = {
+              purchase_approved: { type: "new_subscription", title: "Nova assinatura" },
+              subscription_created: { type: "new_subscription", title: "Nova assinatura" },
+              subscription_renewed: { type: "payment_approved", title: "Pagamento aprovado" },
+              purchase_refused: { type: "payment_refused", title: "Pagamento recusado" },
+              subscription_renewal_refused: { type: "payment_refused", title: "Pagamento recusado" },
+              subscription_late: { type: "payment_late", title: "Pagamento atrasado" },
+              subscription_canceled: { type: "subscription_canceled", title: "Assinatura cancelada" },
+              refund: { type: "refund", title: "Reembolso" },
+              chargeback: { type: "chargeback", title: "Chargeback" },
+            };
+            const clientEvents: Record<string, { type: string; title: string; message: string }> = {
+              purchase_refused: { type: "payment_failed", title: "Falha no pagamento", message: "Não conseguimos confirmar seu pagamento. Verifique em Assinatura." },
+              subscription_renewal_refused: { type: "payment_failed", title: "Falha no pagamento", message: "A renovação da sua assinatura foi recusada." },
+              subscription_late: { type: "payment_failed", title: "Falha no pagamento", message: "Seu pagamento está atrasado." },
+              subscription_canceled: { type: "client_subscription_canceled", title: "Assinatura cancelada", message: "Sua assinatura foi cancelada." },
+            };
+            const { notifyOrganization, notifyPlatformAdmins } = await import("@/lib/notify.server");
+            const entityId = `${externalId ?? organizationId}:${eventType}`;
+            const adminEvent = adminEvents[eventType];
+            if (adminEvent) {
+              const { data: orgRow } = await supabaseAdmin.from("organizations").select("name").eq("id", organizationId).maybeSingle();
+              const { data: planRow } = planCode
+                ? await supabaseAdmin.from("plans").select("name, price_month_cents").eq("code", planCode).maybeSingle()
+                : { data: null };
+              const { formatBRL } = await import("@/lib/format");
+              await notifyPlatformAdmins({
+                type: adminEvent.type,
+                title: adminEvent.title,
+                message: `${orgRow?.name ?? "Organização"}${eventData?.customer?.email ? ` (${eventData.customer.email})` : ""}${planRow ? ` — plano ${planRow.name}, ${formatBRL(planRow.price_month_cents)}` : ""}. Status: ${nextStatus}.`,
+                link: "/admin/assinaturas",
+                entityType: "billing",
+                entityId,
+                metadata: { organization: orgRow?.name ?? null, plan: planCode ?? null, status: nextStatus, email: eventData?.customer?.email ?? null },
+              });
+            }
+            const clientEvent = clientEvents[eventType];
+            if (clientEvent) {
+              await notifyOrganization(organizationId, {
+                type: clientEvent.type,
+                title: clientEvent.title,
+                message: clientEvent.message,
+                link: "/app/assinatura",
+                entityType: "billing",
+                entityId,
+              });
+            }
           }
 
           await supabaseAdmin.from("billing_events").insert({

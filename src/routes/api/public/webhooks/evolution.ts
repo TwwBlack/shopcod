@@ -50,6 +50,29 @@ export const Route = createFileRoute("/api/public/webhooks/evolution")({
             .update({ status, last_error: null, last_checked_at: new Date().toISOString() })
             .eq("id", connection.id)
             .eq("organization_id", connection.organization_id);
+          const { data: previous } = { data: connection as { status?: string } };
+          if (previous.status !== status && (status === "connected" || status === "error")) {
+            const { notifyOrganization, notifyPlatformAdmins } = await import("@/lib/notify.server");
+            const stamp = `${connection.id}:${Date.now()}`;
+            if (status === "error") {
+              await notifyOrganization(connection.organization_id, {
+                type: "whatsapp_disconnected",
+                title: "WhatsApp desconectado",
+                message: "A conexão do WhatsApp precisa ser verificada.",
+                link: "/app/configuracoes",
+                entityType: "whatsapp",
+                entityId: stamp,
+              });
+            }
+            await notifyPlatformAdmins({
+              type: status === "connected" ? "admin_whatsapp_connected" : "admin_whatsapp_disconnected",
+              title: status === "connected" ? "WhatsApp conectado" : "WhatsApp desconectado",
+              message: "Uma organização alterou o status da conexão do WhatsApp.",
+              link: "/admin/usuarios",
+              entityType: "whatsapp",
+              entityId: stamp,
+            });
+          }
         }
 
         if (payload.event === "messages.upsert") {
