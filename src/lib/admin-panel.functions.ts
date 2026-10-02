@@ -376,3 +376,69 @@ export const listWebhookEvents = createServerFn({ method: "GET" })
       organizationName: (row.organizations as { name?: string } | null)?.name ?? null,
     }));
   });
+
+const PROTECTED_EMAILS = ["gustavogames87589@gmail.com", "shopcod87589@gmail.com"];
+
+/**
+ * Permanently removes a user. Operational data of organizations they own is
+ * removed by cascade; billing_events and audit_logs are kept (organization
+ * reference becomes null) with an identity snapshot for legal/financial audit.
+ */
+export const deleteAdminUser = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ userId: z.string().uuid(), confirmation: z.literal("EXCLUIR") }).parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    if (data.userId === context.userId) throw new Error("Você não pode excluir a própria conta por aqui.");
+    const supabaseAdmin: Admin = await adminClient();
+
+    const [{ data: profile }, { data: roles }, { data: memberships }] = await Promise.all([
+      supabaseAdmin.from("profiles").select("id, email, full_name").eq("id", data.userId).maybeSingle(),
+      supabaseAdmin.from("user_roles").select("role").eq("user_id", data.userId),
+      supabaseAdmin
+        .from("organization_members")
+        .select("organization_id, role, organizations(id, name, owner_id)")
+        .eq("user_id", data.userId),
+    ]);
+    if (!profile) throw new Error("Usuário não encontrado.");
+    if ((roles ?? []).some((r) => r.role === "admin") || PROTECTED_EMAILS.includes(profile.email ?? "")) {
+      throw new Error("Esta conta é de administrador da plataforma e não pode ser excluída.");
+    }
+
+    const owned = (memberships ?? [])
+      .map((m) => m.organizations as { id: string; name: string; owner_id: string } | null)
+      .filter((o): o is { id: string; name: string; owner_id: string } => Boolean(o && o.owner_id === data.userId));
+
+    for (const org of owned) {
+      // Keep financial history identifiable after the org reference is nulled.
+      const { data: events } = await supabaseAdmin
+        .from("billing_events")
+        .select("id, customer_email")
+        .eq("organization_id", org.id);
+      for (const event of events ?? []) {
+        if (!event.customer_email) {
+          await supabaseAdmin.from("billing_events").update({ customer_email: profile.email }).eq("id", event.id);
+        }
+      }
+    }
+
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: null,
+      actor_id: context.userId,
+      action: "admin.delete_user",
+      entity: "user",
+      entity_id: data.userId,
+      context: {
+        deleted_email: profile.email,
+        deleted_name: profile.full_name,
+        organizations: owned.map((o) => ({ id: o.id, name: o.name })),
+        at: new Date().toISOString(),
+      },
+    });
+
+    const { error } = await supabaseAdmin.auth.admin.deleteUser(data.userId);
+    if (error) throw new Error("Não conseguimos excluir o usuário.");
+    return { ok: true };
+  });
