@@ -22,6 +22,7 @@ import { isPlatformAdmin } from "@/lib/admin.functions";
 
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificationBell } from "@/components/app/notification-bell";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -111,7 +112,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-          <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <NotificationBell />
+          </div>
           <Button variant="ghost" size="sm" onClick={signOut}>
             <LogOut className="size-4" aria-hidden />
             Sair
@@ -126,6 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
           <div className="flex items-center gap-1">
             <ThemeToggle />
+            <NotificationBell />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label="Mais opções">
