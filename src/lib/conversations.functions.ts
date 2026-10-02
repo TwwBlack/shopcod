@@ -229,6 +229,17 @@ export const setConversationMode = createServerFn({ method: "POST" })
       .eq("id", data.conversationId)
       .eq("organization_id", data.organizationId);
     if (error) throw new Error("Não conseguimos alterar o atendimento.");
+    if (data.mode === "human") {
+      const { notifyOrganization } = await import("@/lib/notify.server");
+      await notifyOrganization(data.organizationId, {
+        type: "handoff_human",
+        title: "Conversa transferida para atendimento humano",
+        message: "Uma conversa saiu da IA e aguarda atendimento.",
+        link: "/app/conversas",
+        entityType: "conversation_handoff",
+        entityId: `${data.conversationId}:${Date.now()}`,
+      });
+    }
     return { ok: true };
   });
 
@@ -265,4 +276,104 @@ export const sendHumanMessage = createServerFn({ method: "POST" })
       .eq("id", data.conversationId)
       .eq("organization_id", data.organizationId);
     return { ok: true };
+  });
+
+/** Deletes simulation conversations only. Real WhatsApp conversations are never touched. */
+export const deleteSimulations = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({ organizationId: z.string().uuid(), conversationId: z.string().uuid().optional() })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    let query = context.supabase
+      .from("conversations")
+      .delete()
+      .eq("organization_id", data.organizationId)
+      .eq("is_simulation", true);
+    if (data.conversationId) query = query.eq("id", data.conversationId);
+    const { data: removed, error } = await query.select("id");
+    if (error) throw new Error("Não conseguimos excluir a simulação.");
+    if (data.conversationId && !removed?.length) {
+      throw new Error("Só conversas de simulação podem ser excluídas.");
+    }
+    return { removed: removed?.length ?? 0 };
+  });
+
+/** Registers a confirmed sale for a real conversation. Only this creates a sale notification. */
+export const registerSale = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        organizationId: z.string().uuid(),
+        conversationId: z.string().uuid(),
+        productId: z.string().uuid().nullable(),
+        amountCents: z.number().int().min(1).max(100000000),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: conversation } = await context.supabase
+      .from("conversations")
+      .select("id, mode, is_simulation, lead_id")
+      .eq("id", data.conversationId)
+      .eq("organization_id", data.organizationId)
+      .maybeSingle();
+    if (!conversation) throw new Error("Conversa não encontrada.");
+    if (conversation.is_simulation) throw new Error("Simulações não geram vendas.");
+
+    let productName: string | null = null;
+    if (data.productId) {
+      const { data: product } = await context.supabase
+        .from("products")
+        .select("name")
+        .eq("id", data.productId)
+        .eq("organization_id", data.organizationId)
+        .maybeSingle();
+      if (!product) throw new Error("Produto não encontrado.");
+      productName = product.name;
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const source = conversation.mode === "ai" ? "ai" : "human";
+    const { data: sale, error } = await supabaseAdmin
+      .from("sales")
+      .insert({
+        organization_id: data.organizationId,
+        conversation_id: conversation.id,
+        lead_id: conversation.lead_id,
+        product_id: data.productId,
+        product_name: productName,
+        amount_cents: data.amountCents,
+        source,
+        confirmed_by: context.userId,
+      })
+      .select("id, confirmed_at")
+      .single();
+    if (error || !sale) throw new Error("Não conseguimos registrar a venda.");
+
+    if (conversation.lead_id) {
+      await context.supabase
+        .from("leads")
+        .update({ status: "cliente", updated_at: new Date().toISOString() })
+        .eq("id", conversation.lead_id)
+        .eq("organization_id", data.organizationId);
+    }
+
+    if (source === "ai") {
+      const { notifyOrganization } = await import("@/lib/notify.server");
+      const { formatBRL } = await import("@/lib/format");
+      await notifyOrganization(data.organizationId, {
+        type: "ai_sale",
+        title: "🎉 Nova venda realizada!",
+        message: `Seu Vendedor IA registrou uma venda de ${formatBRL(data.amountCents)}${productName ? ` — ${productName}` : ""}.`,
+        link: "/app/conversas",
+        entityType: "sale",
+        entityId: sale.id,
+        metadata: { amount_cents: data.amountCents, product: productName, confirmed_at: sale.confirmed_at },
+      });
+    }
+    return { id: sale.id, source };
   });

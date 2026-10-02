@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { getAdminUser, listAdminUsers, runAdminAction } from "@/lib/admin-panel.functions";
+import { deleteAdminUser, getAdminUser, listAdminUsers, runAdminAction } from "@/lib/admin-panel.functions";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin/usuarios")({
@@ -212,6 +212,30 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [reason, setReason] = useState("");
   const [running, setRunning] = useState(false);
+  const removeUser = useServerFn(deleteAdminUser);
+  const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
+  const [typed, setTyped] = useState("");
+
+  async function confirmDelete() {
+    if (!userId) return;
+    setRunning(true);
+    try {
+      await removeUser({ data: { userId, confirmation: "EXCLUIR" } });
+      toast.success("Usuário excluído.");
+      setDeleteStep(0);
+      setTyped("");
+      onClose();
+      queryClient.removeQueries({ queryKey: ["admin-user", userId] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-users"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-metrics"] }),
+      ]);
+    } catch (error) {
+      toast.error((error as Error).message || "Não conseguimos excluir o usuário.");
+    } finally {
+      setRunning(false);
+    }
+  }
 
   const detail = useQuery({
     queryKey: ["admin-user", userId],
@@ -261,6 +285,15 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
               Informações de cadastro, assinatura e histórico de pagamento. Senhas nunca são exibidas.
             </DialogDescription>
           </DialogHeader>
+          {data && !data.roles.includes("admin") ? (
+            <div className="flex justify-end">
+              <Button size="sm" variant="destructive" onClick={() => setDeleteStep(1)}>
+                Excluir usuário
+              </Button>
+            </div>
+          ) : data ? (
+            <p className="text-xs text-muted-foreground">Contas de administrador não podem ser excluídas.</p>
+          ) : null}
 
           {detail.isLoading ? <LoadingState rows={3} /> : null}
           {detail.isError ? <ErrorState title="Não conseguimos carregar esta conta." /> : null}
@@ -430,6 +463,34 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
             <Button disabled={running} onClick={() => void confirm()}>
               {running ? "Aplicando…" : "Confirmar"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteStep > 0} onOpenChange={(open) => (!open ? (setDeleteStep(0), setTyped("")) : undefined)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{deleteStep === 1 ? "Excluir usuário definitivamente?" : "Confirme a exclusão"}</DialogTitle>
+            <DialogDescription>
+              {deleteStep === 1
+                ? "Esta ação removerá o acesso do usuário e poderá remover os dados associados à conta, conforme a política de retenção da plataforma. Histórico de pagamentos e registros de auditoria são preservados."
+                : `Digite EXCLUIR para apagar ${data?.profile.email ?? "este usuário"}. Não há como desfazer.`}
+            </DialogDescription>
+          </DialogHeader>
+          {deleteStep === 2 ? (
+            <Input value={typed} onChange={(event) => setTyped(event.target.value)} placeholder="EXCLUIR" aria-label="Digite EXCLUIR" />
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setDeleteStep(0); setTyped(""); }}>
+              Cancelar
+            </Button>
+            {deleteStep === 1 ? (
+              <Button variant="destructive" onClick={() => setDeleteStep(2)}>Continuar</Button>
+            ) : (
+              <Button variant="destructive" disabled={running || typed !== "EXCLUIR"} onClick={() => void confirmDelete()}>
+                {running ? "Excluindo…" : "Excluir definitivamente"}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

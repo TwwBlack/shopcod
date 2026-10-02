@@ -1,8 +1,9 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CreditCard, LayoutDashboard, Settings, Users, Webhook } from "lucide-react";
+import { Bell, CreditCard, LayoutDashboard, Settings, Users, Webhook } from "lucide-react";
 
+import { NotificationBell } from "@/components/app/notification-bell";
 import { LoadingState } from "@/components/app/states";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ const items = [
   { to: "/admin/usuarios", label: "Usuários", icon: Users },
   { to: "/admin/assinaturas", label: "Assinaturas", icon: CreditCard },
   { to: "/admin/webhooks", label: "Webhooks", icon: Webhook },
+  { to: "/admin/notificacoes", label: "Notificações", icon: Bell },
   { to: "/admin/configuracoes", label: "Configurações", icon: Settings },
 ];
 
@@ -66,9 +68,12 @@ function AdminLayout() {
               Administração
             </span>
           </div>
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/app">Painel do cliente</Link>
-          </Button>
+          <div className="flex items-center gap-1">
+            <NotificationBell />
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/app">Painel do cliente</Link>
+            </Button>
+          </div>
         </div>
         <nav
           aria-label="Navegação da administração"

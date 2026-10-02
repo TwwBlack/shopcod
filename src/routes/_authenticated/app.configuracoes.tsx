@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 
+import { NotificationPreferences } from "@/components/app/notification-preferences";
 import { PageHeader } from "@/components/app/states";
 import { IntegrationStatusBadge } from "@/components/app/status-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -70,6 +71,12 @@ function SettingsPage() {
             Salvar alterações
           </Button>
         </div>
+      </section>
+
+      <section id="notificacoes" className="mb-6 rounded-xl border border-border bg-card p-5">
+        <h2 className="text-base font-semibold">Notificações</h2>
+        <p className="mt-1 mb-3 text-sm text-muted-foreground">Escolha o que você quer receber no sino do painel.</p>
+        <NotificationPreferences scope="client" />
       </section>
 
       <section className="mb-6 rounded-xl border border-border bg-card p-5">

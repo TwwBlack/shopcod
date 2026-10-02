@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { METRIC_COLORS, tooltipStyle } from "@/lib/chart-colors";
 
 import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { useWorkspace } from "@/hooks/use-workspace";
@@ -102,10 +103,11 @@ function AnalyticsPage() {
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                     <XAxis dataKey="date" tickFormatter={(value: string) => value.slice(5)} fontSize={11} />
                     <YAxis allowDecimals={false} fontSize={11} width={28} />
-                    <Tooltip />
-                    <Bar dataKey="leads" name="Leads" className="fill-primary" radius={3} />
-                    <Bar dataKey="conversations" name="Conversas" className="fill-success" radius={3} />
-                    <Bar dataKey="messages" name="Mensagens" className="fill-accent" radius={3} />
+                    <Tooltip {...tooltipStyle} labelFormatter={(value) => `Dia ${String(value).split("-").reverse().join("/")}`} formatter={(value, name) => [String(value), String(name)]} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} iconType="square" />
+                    <Bar dataKey="conversations" name="Conversas" fill={METRIC_COLORS.conversations} radius={3} />
+                    <Bar dataKey="leads" name="Leads" fill={METRIC_COLORS.leads} radius={3} />
+                    <Bar dataKey="messages" name="Mensagens" fill={METRIC_COLORS.messages} radius={3} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

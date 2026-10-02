@@ -1,3 +1,4 @@
+import { METRIC_COLORS, tooltipStyle } from "@/lib/chart-colors";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -86,8 +87,8 @@ function AdminOverview() {
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis dataKey="date" tickFormatter={(value: string) => value.slice(8)} fontSize={11} />
                   <YAxis allowDecimals={false} fontSize={11} width={24} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="novos" stroke="currentColor" className="text-primary" dot={false} />
+                  <Tooltip {...tooltipStyle} />
+                  <Line type="monotone" dataKey="novos" name="Novos cadastros" stroke={METRIC_COLORS.signups} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -105,8 +106,8 @@ function AdminOverview() {
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                   <XAxis dataKey="name" fontSize={11} />
                   <YAxis allowDecimals={false} fontSize={11} width={24} />
-                  <Tooltip />
-                  <Bar dataKey="total" className="fill-primary" radius={4} />
+                  <Tooltip {...tooltipStyle} />
+                  <Bar dataKey="total" name="Assinaturas ativas" fill={METRIC_COLORS.plans} radius={4} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

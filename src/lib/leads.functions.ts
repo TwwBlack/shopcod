@@ -60,12 +60,35 @@ export const saveLead = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { id, organizationId, ...fields } = data;
     if (id) {
+      const { data: before } = await context.supabase
+        .from("leads")
+        .select("status, name")
+        .eq("id", id)
+        .eq("organization_id", organizationId)
+        .maybeSingle();
       const { error } = await context.supabase
         .from("leads")
         .update({ ...fields, updated_at: new Date().toISOString() })
         .eq("id", id)
         .eq("organization_id", organizationId);
       if (error) throw new Error("Não conseguimos salvar o lead.");
+      const statusEvents: Record<string, { type: string; title: string }> = {
+        interessado: { type: "lead_interested", title: "Lead interessado" },
+        quente: { type: "lead_hot", title: "Lead quente" },
+        aguardando_pagamento: { type: "awaiting_payment", title: "Cliente aguardando pagamento" },
+      };
+      const event = before && before.status !== fields.status ? statusEvents[fields.status] : undefined;
+      if (event) {
+        const { notifyOrganization } = await import("@/lib/notify.server");
+        await notifyOrganization(organizationId, {
+          type: event.type,
+          title: event.title,
+          message: `${before?.name ?? "Um lead"} mudou de etapa.`,
+          link: "/app/leads",
+          entityType: `lead_${fields.status}`,
+          entityId: `${id}:${Date.now()}`,
+        });
+      }
       return { id };
     }
     const { data: created, error } = await context.supabase

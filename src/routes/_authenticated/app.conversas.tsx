@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { listProducts } from "@/lib/products.functions";
 import { useState } from "react";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/app/states";
@@ -10,8 +12,10 @@ import { Input } from "@/components/ui/input";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { relativeTime } from "@/lib/format";
 import {
+  deleteSimulations,
   getConversation,
   listConversations,
+  registerSale,
   sendHumanMessage,
   sendSimulatedMessage,
   setConversationMode,
@@ -34,6 +38,14 @@ function ConversationsPage() {
   const sendAsHuman = useServerFn(sendHumanMessage);
   const changeMode = useServerFn(setConversationMode);
 
+  const removeSims = useServerFn(deleteSimulations);
+  const saveSale = useServerFn(registerSale);
+  const fetchProducts = useServerFn(listProducts);
+  const [toDelete, setToDelete] = useState<"all" | string | null>(null);
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [saleProduct, setSaleProduct] = useState("");
+  const [saleAmount, setSaleAmount] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -80,15 +92,65 @@ function ConversationsPage() {
 
   const conversation = thread.data?.conversation;
 
+  const productsQuery = useQuery({
+    queryKey: ["products", organizationId, "", "active"],
+    enabled: Boolean(organizationId && saleOpen),
+    queryFn: () => fetchProducts({ data: { organizationId: organizationId!, status: "active" } }),
+  });
+
+  const removal = useMutation({
+    mutationFn: (target: "all" | string) =>
+      removeSims({
+        data: { organizationId: organizationId!, ...(target === "all" ? {} : { conversationId: target }) },
+      }),
+    onSuccess: (_result, target) => {
+      if (target === "all" || target === selected) setSelected(null);
+      queryClient.removeQueries({ queryKey: ["conversation"] });
+      setToDelete(null);
+      refreshThread();
+    },
+    onError: (mutationError: Error) => {
+      setToDelete(null);
+      setError(mutationError.message);
+    },
+  });
+
+  const sale = useMutation({
+    mutationFn: () => {
+      const cents = Math.round(Number(saleAmount.replace(/\./g, "").replace(",", ".")) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) throw new Error("Informe o valor da venda.");
+      return saveSale({
+        data: { organizationId: organizationId!, conversationId: selected!, productId: saleProduct || null, amountCents: cents },
+      });
+    },
+    onSuccess: () => {
+      setSaleOpen(false);
+      setSaleAmount("");
+      setSaleProduct("");
+      setNotice("Venda registrada.");
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      refreshThread();
+    },
+    onError: (mutationError: Error) => setError(mutationError.message),
+  });
+  const hasSimulations = (conversations.data ?? []).some((item) => item.is_simulation);
+
   return (
     <div>
       <PageHeader
         title="Conversas"
         description="Simulações e atendimentos reais aparecem aqui."
         action={
-          <Button onClick={() => startNew.mutate()} disabled={startNew.isPending}>
-            Testar vendedor
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {hasSimulations ? (
+              <Button variant="outline" onClick={() => setToDelete("all")}>
+                Excluir simulações
+              </Button>
+            ) : null}
+            <Button onClick={() => startNew.mutate()} disabled={startNew.isPending}>
+              Testar vendedor
+            </Button>
+          </div>
         }
       />
 
@@ -127,7 +189,11 @@ function ConversationsPage() {
                         <span className="rounded-full border border-border px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
                           Simulação
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="rounded-full bg-success/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-success">
+                          Conversa real
+                        </span>
+                      )}
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {relativeTime(item.last_message_at)}
@@ -161,6 +227,17 @@ function ConversationsPage() {
                     {conversation?.mode === "ai" ? "Vendedor IA respondendo" : "Atendimento humano"}
                   </p>
                 </div>
+                <div className="flex flex-wrap gap-2">
+                {conversation?.is_simulation ? (
+                  <Button size="sm" variant="ghost" onClick={() => setToDelete(selected)} aria-label="Excluir simulação">
+                    <Trash2 className="size-4" aria-hidden />
+                    Excluir
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setSaleOpen((v) => !v)}>
+                    Registrar venda
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
@@ -177,7 +254,47 @@ function ConversationsPage() {
                 >
                   {conversation?.mode === "ai" ? "Assumir atendimento" : "Voltar para a IA"}
                 </Button>
+                </div>
               </div>
+
+              {saleOpen && !conversation?.is_simulation ? (
+                <form
+                  className="flex flex-wrap items-end gap-2 border-b border-border p-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    sale.mutate();
+                  }}
+                >
+                  <label className="text-xs">
+                    <span className="mb-1 block text-muted-foreground">Produto</span>
+                    <select
+                      value={saleProduct}
+                      onChange={(event) => {
+                        setSaleProduct(event.target.value);
+                        const product = productsQuery.data?.find((p) => p.id === event.target.value);
+                        if (product) setSaleAmount(String((product.promo_price_cents ?? product.price_cents) / 100).replace(".", ","));
+                      }}
+                      className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                    >
+                      <option value="">Sem produto específico</option>
+                      {(productsQuery.data ?? []).map((product) => (
+                        <option key={product.id} value={product.id}>{product.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-xs">
+                    <span className="mb-1 block text-muted-foreground">Valor (R$)</span>
+                    <Input value={saleAmount} onChange={(event) => setSaleAmount(event.target.value)} placeholder="199,90" className="h-9 w-32" />
+                  </label>
+                  <Button type="submit" size="sm" disabled={sale.isPending}>
+                    {sale.isPending ? "Salvando…" : "Confirmar venda"}
+                  </Button>
+                  <p className="w-full text-xs text-muted-foreground">
+                    Registre só vendas confirmadas (pagamento recebido). Se a IA estiver atendendo, a venda conta como do Vendedor IA.
+                  </p>
+                </form>
+              ) : null}
+              {notice ? <p className="px-4 pt-2 text-sm text-success">{notice}</p> : null}
 
               <ul className="flex-1 space-y-3 overflow-y-auto p-4">
                 {(thread.data?.messages ?? []).map((item) => (
@@ -229,6 +346,16 @@ function ConversationsPage() {
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        onOpenChange={(value) => !value && setToDelete(null)}
+        title={toDelete === "all" ? "Excluir todas as simulações?" : "Excluir conversa de simulação?"}
+        description="Esta ação não poderá ser desfeita. Conversas reais do WhatsApp não são afetadas."
+        confirmLabel="Excluir"
+        destructive
+        pending={removal.isPending}
+        onConfirm={() => toDelete && removal.mutate(toDelete)}
+      />
     </div>
   );
 }

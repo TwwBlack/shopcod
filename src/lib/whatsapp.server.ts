@@ -192,6 +192,17 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
           .single()
       ).data;
     if (!currentLead) continue;
+    if (!lead) {
+      const { notifyOrganization } = await import("@/lib/notify.server");
+      await notifyOrganization(connection.organization_id, {
+        type: "new_lead",
+        title: "Novo lead",
+        message: `${currentLead.name} entrou em contato pelo WhatsApp.`,
+        link: "/app/leads",
+        entityType: "lead",
+        entityId: currentLead.id,
+      });
+    }
 
     let { data: conversation } = await supabaseAdmin
       .from("conversations")
@@ -217,6 +228,17 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
           .select("id, mode")
           .single()
       ).data;
+      if (conversation) {
+        const { notifyOrganization } = await import("@/lib/notify.server");
+        await notifyOrganization(connection.organization_id, {
+          type: "new_conversation",
+          title: "Nova conversa",
+          message: `Nova conversa com ${currentLead.name}.`,
+          link: "/app/conversas",
+          entityType: "conversation",
+          entityId: conversation.id,
+        });
+      }
     }
     if (!conversation) continue;
 
