@@ -111,6 +111,10 @@ export const getWorkspace = createServerFn({ method: "GET" })
     const { resolveOrganizationAccess } = await import("@/lib/access.server");
     const access = await resolveOrganizationAccess(orgId);
 
+    // Trial/renewal/usage notices; deduped per date/month so repeated loads are harmless.
+    const { runPeriodicNotices } = await import("@/lib/periodic-notices.server");
+    await runPeriodicNotices(orgId);
+
     // Plan limits and capabilities come from the database plan, never from the browser.
     const { getEntitlements } = await import("@/lib/entitlements.server");
     const entitlements = await getEntitlements(orgId);
