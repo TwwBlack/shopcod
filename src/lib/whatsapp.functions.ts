@@ -169,6 +169,24 @@ export const checkWhatsappConnection = createServerFn({ method: "POST" })
         level: "error",
         message,
       });
+      const { notifyOrganization, notifyPlatformAdmins } = await import("@/lib/notify.server");
+      const hour = Math.floor(Date.now() / 3600000);
+      await notifyOrganization(data.organizationId, {
+        type: "whatsapp_error",
+        title: "Erro no WhatsApp",
+        message: "Não conseguimos iniciar a conexão do WhatsApp. Tente novamente.",
+        link: "/app/configuracoes",
+        entityType: "whatsapp",
+        entityId: `${connection.id}:error:${hour}`,
+      });
+      await notifyPlatformAdmins({
+        type: "integration_error",
+        title: "Erro de integração",
+        message: "Falha ao conectar o WhatsApp de uma organização.",
+        link: "/admin/webhooks",
+        entityType: "integration",
+        entityId: `${connection.id}:error:${hour}`,
+      });
       return { status: "error" as const, message: "Não conseguimos iniciar a conexão do WhatsApp.", qrCode: null };
     }
   });
