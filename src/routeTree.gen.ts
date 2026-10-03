@@ -43,6 +43,7 @@ import { Route as AuthenticatedAppLeadsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedAppPerfilRouteImport } from './routes/_authenticated/app.perfil'
 import { Route as AuthenticatedAppProdutosRouteImport } from './routes/_authenticated/app.produtos'
 import { Route as AuthenticatedAppVendedorRouteImport } from './routes/_authenticated/app.vendedor'
+import { Route as ApiPublicCronNotificationsRouteImport } from './routes/api/public/cron/notifications'
 import { Route as ApiPublicMediaSplatRouteImport } from './routes/api/public/media/$'
 import { Route as ApiPublicWebhooksCaktoRouteImport } from './routes/api/public/webhooks/cakto'
 import { Route as ApiPublicWebhooksEvolutionRouteImport } from './routes/api/public/webhooks/evolution'
@@ -229,6 +230,12 @@ const AuthenticatedAppVendedorRoute =
     path: '/vendedor',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const ApiPublicCronNotificationsRoute =
+  ApiPublicCronNotificationsRouteImport.update({
+    id: '/api/public/cron/notifications',
+    path: '/api/public/cron/notifications',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicMediaSplatRoute = ApiPublicMediaSplatRouteImport.update({
   id: '/api/public/media/$',
   path: '/api/public/media/$',
@@ -286,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/app/': typeof AuthenticatedAppIndexRoute
+  '/api/public/cron/notifications': typeof ApiPublicCronNotificationsRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/api/public/webhooks/cakto': typeof ApiPublicWebhooksCaktoRoute
   '/api/public/webhooks/evolution': typeof ApiPublicWebhooksEvolutionRoute
@@ -323,6 +331,7 @@ export interface FileRoutesByTo {
   '/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/app': typeof AuthenticatedAppIndexRoute
+  '/api/public/cron/notifications': typeof ApiPublicCronNotificationsRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/api/public/webhooks/cakto': typeof ApiPublicWebhooksCaktoRoute
   '/api/public/webhooks/evolution': typeof ApiPublicWebhooksEvolutionRoute
@@ -364,6 +373,7 @@ export interface FileRoutesById {
   '/_authenticated/app/vendedor': typeof AuthenticatedAppVendedorRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/app/': typeof AuthenticatedAppIndexRoute
+  '/api/public/cron/notifications': typeof ApiPublicCronNotificationsRoute
   '/api/public/media/$': typeof ApiPublicMediaSplatRoute
   '/api/public/webhooks/cakto': typeof ApiPublicWebhooksCaktoRoute
   '/api/public/webhooks/evolution': typeof ApiPublicWebhooksEvolutionRoute
@@ -405,6 +415,7 @@ export interface FileRouteTypes {
     | '/app/vendedor'
     | '/admin/'
     | '/app/'
+    | '/api/public/cron/notifications'
     | '/api/public/media/$'
     | '/api/public/webhooks/cakto'
     | '/api/public/webhooks/evolution'
@@ -442,6 +453,7 @@ export interface FileRouteTypes {
     | '/app/vendedor'
     | '/admin'
     | '/app'
+    | '/api/public/cron/notifications'
     | '/api/public/media/$'
     | '/api/public/webhooks/cakto'
     | '/api/public/webhooks/evolution'
@@ -482,6 +494,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/vendedor'
     | '/_authenticated/admin/'
     | '/_authenticated/app/'
+    | '/api/public/cron/notifications'
     | '/api/public/media/$'
     | '/api/public/webhooks/cakto'
     | '/api/public/webhooks/evolution'
@@ -504,6 +517,7 @@ export interface RootRouteChildren {
   RedefinirSenhaRoute: typeof RedefinirSenhaRoute
   TermosRoute: typeof TermosRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  ApiPublicCronNotificationsRoute: typeof ApiPublicCronNotificationsRoute
   ApiPublicMediaSplatRoute: typeof ApiPublicMediaSplatRoute
   ApiPublicWebhooksCaktoRoute: typeof ApiPublicWebhooksCaktoRoute
   ApiPublicWebhooksEvolutionRoute: typeof ApiPublicWebhooksEvolutionRoute
@@ -750,6 +764,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAppVendedorRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
+    '/api/public/cron/notifications': {
+      id: '/api/public/cron/notifications'
+      path: '/api/public/cron/notifications'
+      fullPath: '/api/public/cron/notifications'
+      preLoaderRoute: typeof ApiPublicCronNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/media/$': {
       id: '/api/public/media/$'
       path: '/api/public/media/$'
@@ -862,6 +883,7 @@ const rootRouteChildren: RootRouteChildren = {
   RedefinirSenhaRoute: RedefinirSenhaRoute,
   TermosRoute: TermosRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  ApiPublicCronNotificationsRoute: ApiPublicCronNotificationsRoute,
   ApiPublicMediaSplatRoute: ApiPublicMediaSplatRoute,
   ApiPublicWebhooksCaktoRoute: ApiPublicWebhooksCaktoRoute,
   ApiPublicWebhooksEvolutionRoute: ApiPublicWebhooksEvolutionRoute,
