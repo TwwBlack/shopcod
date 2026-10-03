@@ -36,7 +36,7 @@ export const Route = createFileRoute("/api/public/webhooks/evolution")({
 
         const { data: connection } = await supabaseAdmin
           .from("whatsapp_connections")
-          .select("id, organization_id")
+          .select("id, organization_id, status")
           .eq("provider", "evolution_api")
           .eq("provider_instance_name", payload.instance)
           .maybeSingle();
@@ -50,10 +50,10 @@ export const Route = createFileRoute("/api/public/webhooks/evolution")({
             .update({ status, last_error: null, last_checked_at: new Date().toISOString() })
             .eq("id", connection.id)
             .eq("organization_id", connection.organization_id);
-          const { data: previous } = { data: connection as { status?: string } };
-          if (previous.status !== status && (status === "connected" || status === "error")) {
+          // Only notify on a real state transition; one notice per 10-minute window at most.
+          if (connection.status !== status && (status === "connected" || status === "error")) {
             const { notifyOrganization, notifyPlatformAdmins } = await import("@/lib/notify.server");
-            const stamp = `${connection.id}:${Date.now()}`;
+            const stamp = `${connection.id}:${status}:${Math.floor(Date.now() / 600000)}`;
             if (status === "error") {
               await notifyOrganization(connection.organization_id, {
                 type: "whatsapp_disconnected",
