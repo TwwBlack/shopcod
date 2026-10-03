@@ -77,7 +77,12 @@ export const saveLead = createServerFn({ method: "POST" })
         quente: { type: "lead_hot", title: "Lead quente" },
         aguardando_pagamento: { type: "awaiting_payment", title: "Cliente aguardando pagamento" },
       };
-      const event = before && before.status !== fields.status ? statusEvents[fields.status] : undefined;
+      const recovered =
+        before?.status === "perdido" && fields.status !== "perdido"
+          ? { type: "customer_recovered", title: "Cliente recuperado" }
+          : undefined;
+      const event =
+        before && before.status !== fields.status ? (recovered ?? statusEvents[fields.status]) : undefined;
       if (event) {
         const { notifyOrganization } = await import("@/lib/notify.server");
         await notifyOrganization(organizationId, {
