@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/admin/suporte")({
   head: () => ({ meta: [{ title: "Suporte e feedback — Administração Vendra" }] }),
   validateSearch: (search: Record<string, unknown>) => ({
-    ticket: typeof search.ticket === "string" ? search.ticket : undefined,
+    ticket: typeof search['ticket'] === "string" ? search['ticket'] : undefined,
   }),
   component: AdminSupportPage,
 });
