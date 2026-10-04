@@ -22,7 +22,7 @@ export const ADMIN_EVENTS: NotificationEvent[] = [
   { type: "admin_whatsapp_connected", label: "WhatsApp conectado", defaultEnabled: false },
   { type: "admin_whatsapp_disconnected", label: "WhatsApp desconectado", defaultEnabled: true },
   { type: "system_error", label: "Erro crítico do sistema", defaultEnabled: true },
-  { type: "support_ticket", label: "Novo ticket/solicitação de suporte", defaultEnabled: false },
+  { type: "support_ticket", label: "Nova mensagem de suporte, avaliação, reclamação, erro ou sugestão", defaultEnabled: true },
 ];
 
 export const CLIENT_EVENTS: NotificationEvent[] = [
@@ -42,6 +42,7 @@ export const CLIENT_EVENTS: NotificationEvent[] = [
   { type: "renewal_soon", label: "Assinatura próxima da renovação", defaultEnabled: true },
   { type: "payment_failed", label: "Falha no pagamento", defaultEnabled: true },
   { type: "client_subscription_canceled", label: "Assinatura cancelada", defaultEnabled: true },
+  { type: "support_reply", label: "Resposta da equipe às suas mensagens", defaultEnabled: true },
 ];
 
 export function eventsFor(scope: NotificationScope) {

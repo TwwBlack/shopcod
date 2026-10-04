@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bell, CreditCard, LayoutDashboard, Settings, Users, Webhook } from "lucide-react";
+import { Bell, CreditCard, LayoutDashboard, LifeBuoy, Settings, Users, Webhook } from "lucide-react";
 
 import { NotificationBell } from "@/components/app/notification-bell";
 import { LoadingState } from "@/components/app/states";
@@ -19,6 +19,7 @@ const items = [
   { to: "/admin/usuarios", label: "Usuários", icon: Users },
   { to: "/admin/assinaturas", label: "Assinaturas", icon: CreditCard },
   { to: "/admin/webhooks", label: "Webhooks", icon: Webhook },
+  { to: "/admin/suporte", label: "Suporte", icon: LifeBuoy },
   { to: "/admin/notificacoes", label: "Notificações", icon: Bell },
   { to: "/admin/configuracoes", label: "Configurações", icon: Settings },
 ];

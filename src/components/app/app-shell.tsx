@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bot,
   CreditCard,
+  LifeBuoy,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -45,6 +46,7 @@ const navItems: NavItem[] = [
   { to: "/app/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/app/assinatura", label: "Assinatura", icon: CreditCard },
   { to: "/app/perfil", label: "Meu perfil", icon: UserRound },
+  { to: "/app/suporte", label: "Ajuda e sugestões", icon: LifeBuoy },
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ];
 

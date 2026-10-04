@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_authenticated/app")({
 });
 
 /** Pages that stay reachable when access is restricted, so the customer can pay or get help. */
-const ALWAYS_ALLOWED = ["/app/assinatura", "/app/configuracoes"];
+const ALWAYS_ALLOWED = ["/app/assinatura", "/app/configuracoes", "/app/suporte"];
 
 function AppLayout() {
   const { data, isLoading, isError, refetch } = useWorkspace();
