@@ -210,7 +210,6 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
                 ...(subscriptionId ? { provider_subscription_id: subscriptionId } : {}),
                 ...(customerId ? { provider_customer_id: String(customerId) } : {}),
                 ...(periodEnd ? { current_period_end: periodEnd } : {}),
-                ...(nextStatus === "active" ? { started_at: new Date().toISOString() } : {}),
                 last_event_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
               })
@@ -272,8 +271,12 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
             provider: "cakto",
             event_type: eventType,
             external_id: eventData?.id ?? null,
-            status: nextStatus ? "processed" : "ignored",
-            payload: payload as never,
+            status: nextStatus ? (organizationId ? "processed" : "unmatched") : "ignored",
+            plan_code: offerPlanCode,
+            billing_period: offerPeriod,
+            customer_email: eventData?.customer?.email ?? null,
+            error: nextStatus && !organizationId ? "Empresa não identificada no pagamento" : null,
+            payload: { ...storedPayload, resolved_by: resolvedBy } as never,
           });
         } catch (error) {
           await supabaseAdmin.from("billing_events").insert({
@@ -282,7 +285,7 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
             event_type: eventType,
             status: "failed",
             error: String((error as Error).message),
-            payload: payload as never,
+            payload: storedPayload as never,
           });
           return new Response("Processing error", { status: 500 });
         }
