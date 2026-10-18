@@ -177,13 +177,17 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
 
         try {
           if (organizationId && nextStatus) {
-            const planCode = eventData?.plan ?? eventData?.plan_code;
+            const planCode = offerPlanCode ?? eventData?.plan ?? eventData?.plan_code;
             const subscriptionId = eventData?.subscription?.id ?? eventData?.id;
             const customerId = eventData?.customer?.id;
-            const periodEnd =
+            let periodEnd =
               eventData?.subscription?.current_period_end ??
               eventData?.period_end ??
               eventData?.current_period_end;
+            if (!periodEnd && nextStatus === "active") {
+              const days = offerPeriod === "yearly" ? 365 : 30;
+              periodEnd = new Date(Date.now() + days * 86400000).toISOString();
+            }
             const externalId = eventData?.id ?? subscriptionId;
             const { data: existingEvent } = await supabaseAdmin
               .from("billing_events")
@@ -202,9 +206,12 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
               .update({
                 status: nextStatus as never,
                 ...(planCode ? { plan_code: planCode } : {}),
+                ...(offerPeriod ? { billing_period: offerPeriod } : {}),
                 ...(subscriptionId ? { provider_subscription_id: subscriptionId } : {}),
-                ...(customerId ? { provider_customer_id: customerId } : {}),
+                ...(customerId ? { provider_customer_id: String(customerId) } : {}),
                 ...(periodEnd ? { current_period_end: periodEnd } : {}),
+                ...(nextStatus === "active" ? { started_at: new Date().toISOString() } : {}),
+                last_event_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
               })
               .eq("organization_id", organizationId);
