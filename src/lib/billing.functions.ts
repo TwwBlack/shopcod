@@ -95,10 +95,12 @@ export const startCheckout = createServerFn({ method: "POST" })
       };
     }
 
-    // Sempre identifica a organização no checkout: o webhook usa o refId como
-    // fonte de verdade, nunca o e-mail digitado pelo cliente na tela de pagamento.
+    // Sempre identifica a organização no checkout. A Cakto devolve `sck` e os
+    // `utm_*` no webhook (o `refId` é gerado pela própria Cakto e é ignorado),
+    // então eles são a fonte de verdade — nunca o e-mail digitado no pagamento.
     const checkoutUrl = new URL(url);
-    checkoutUrl.searchParams.set("refId", data.organizationId);
+    checkoutUrl.searchParams.set("sck", data.organizationId);
+    checkoutUrl.searchParams.set("utm_content", data.organizationId);
 
     return { status: "ok" as const, url: checkoutUrl.toString() };
   });

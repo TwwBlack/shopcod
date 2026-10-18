@@ -80,11 +80,51 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
           return new Response("Invalid webhook secret", { status: 401 });
         }
 
-        const eventData = Array.isArray(payload.data) ? payload.data[0] : payload.data;
-        let organizationId =
-          eventData?.refId && /^[0-9a-f-]{36}$/i.test(eventData.refId) ? eventData.refId : null;
-        // Fallback apenas quando a Cakto não devolve o refId: o e-mail digitado no
-        // checkout pode ser de outra conta, então nunca deve sobrepor o refId.
+        const eventData = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as
+          | {
+              id?: string;
+              refId?: string;
+              customer?: { id?: string; email?: string };
+              subscription?: { id?: string; current_period_end?: string } | null;
+              plan?: string;
+              plan_code?: string;
+              period_end?: string;
+              current_period_end?: string;
+              sck?: string | null;
+              utm_content?: string | null;
+              checkoutUrl?: string | null;
+              offer?: { id?: string } | null;
+            }
+          | undefined;
+        const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+        let resolvedBy: string | null = null;
+        let organizationId: string | null = null;
+        // 1) Código da empresa enviado no link de checkout (sck / utm_content).
+        for (const candidate of [eventData?.sck, eventData?.utm_content, eventData?.refId]) {
+          if (isUuid(candidate)) {
+            const { data: org } = await supabaseAdmin.from("organizations").select("id").eq("id", candidate).maybeSingle();
+            if (org) {
+              organizationId = org.id;
+              resolvedBy = "checkout_ref";
+              break;
+            }
+          }
+        }
+        // 2) Assinatura já conhecida (renovações, cancelamentos, atrasos).
+        const knownSubscriptionId = eventData?.subscription?.id;
+        if (!organizationId && knownSubscriptionId) {
+          const { data: sub } = await supabaseAdmin
+            .from("subscriptions")
+            .select("organization_id")
+            .eq("provider", "cakto")
+            .eq("provider_subscription_id", knownSubscriptionId)
+            .maybeSingle();
+          if (sub) {
+            organizationId = sub.organization_id;
+            resolvedBy = "subscription";
+          }
+        }
+        // 3) Último recurso: e-mail do checkout, só se identificar uma única conta.
         if (!organizationId && eventData?.customer?.email) {
           const { data: profiles } = await supabaseAdmin
             .from("profiles")
@@ -97,9 +137,34 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
               .select("organization_id")
               .eq("user_id", profiles[0].id)
               .limit(2);
-            if (memberships?.length === 1 && memberships[0]) organizationId = memberships[0].organization_id;
+            if (memberships?.length === 1 && memberships[0]) {
+              organizationId = memberships[0].organization_id;
+              resolvedBy = "email";
+            }
           }
         }
+
+        // Plano e período a partir da oferta da Cakto (link cadastrado em cada plano).
+        let offerPlanCode: string | null = null;
+        let offerPeriod: "monthly" | "yearly" | null = null;
+        const offerId = eventData?.offer?.id ?? null;
+        if (offerId) {
+          const { data: planRows } = await supabaseAdmin
+            .from("plans")
+            .select("code, cakto_checkout_url_monthly, cakto_checkout_url_yearly");
+          const matches = (u: string | null) => {
+            if (!u) return false;
+            const slug = u.split("/").pop()?.split("?")[0] ?? "";
+            return slug === offerId || slug.split("_")[0] === offerId;
+          };
+          for (const p of planRows ?? []) {
+            if (matches(p.cakto_checkout_url_monthly)) { offerPlanCode = p.code; offerPeriod = "monthly"; break; }
+            if (matches(p.cakto_checkout_url_yearly)) { offerPlanCode = p.code; offerPeriod = "yearly"; break; }
+          }
+        }
+        // Nunca guardar o segredo do webhook no histórico.
+        const { secret: _omitSecret, ...storedPayload } = payload;
+        void _omitSecret;
         const eventType = payload.event ?? "unknown";
 
         const statusByEvent: Record<string, string> = {
@@ -120,13 +185,17 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
 
         try {
           if (organizationId && nextStatus) {
-            const planCode = eventData?.plan ?? eventData?.plan_code;
+            const planCode = offerPlanCode ?? eventData?.plan ?? eventData?.plan_code;
             const subscriptionId = eventData?.subscription?.id ?? eventData?.id;
             const customerId = eventData?.customer?.id;
-            const periodEnd =
+            let periodEnd =
               eventData?.subscription?.current_period_end ??
               eventData?.period_end ??
               eventData?.current_period_end;
+            if (!periodEnd && nextStatus === "active") {
+              const days = offerPeriod === "yearly" ? 365 : 30;
+              periodEnd = new Date(Date.now() + days * 86400000).toISOString();
+            }
             const externalId = eventData?.id ?? subscriptionId;
             const { data: existingEvent } = await supabaseAdmin
               .from("billing_events")
@@ -145,9 +214,11 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
               .update({
                 status: nextStatus as never,
                 ...(planCode ? { plan_code: planCode } : {}),
+                ...(offerPeriod ? { billing_period: offerPeriod } : {}),
                 ...(subscriptionId ? { provider_subscription_id: subscriptionId } : {}),
-                ...(customerId ? { provider_customer_id: customerId } : {}),
+                ...(customerId ? { provider_customer_id: String(customerId) } : {}),
                 ...(periodEnd ? { current_period_end: periodEnd } : {}),
+                last_event_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
               })
               .eq("organization_id", organizationId);
@@ -208,8 +279,12 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
             provider: "cakto",
             event_type: eventType,
             external_id: eventData?.id ?? null,
-            status: nextStatus ? "processed" : "ignored",
-            payload: payload as never,
+            status: nextStatus ? (organizationId ? "processed" : "unmatched") : "ignored",
+            plan_code: offerPlanCode,
+            billing_period: offerPeriod,
+            customer_email: eventData?.customer?.email ?? null,
+            error: nextStatus && !organizationId ? "Empresa não identificada no pagamento" : null,
+            payload: { ...storedPayload, resolved_by: resolvedBy } as never,
           });
         } catch (error) {
           await supabaseAdmin.from("billing_events").insert({
@@ -218,7 +293,7 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
             event_type: eventType,
             status: "failed",
             error: String((error as Error).message),
-            payload: payload as never,
+            payload: storedPayload as never,
           });
           return new Response("Processing error", { status: 500 });
         }
