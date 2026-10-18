@@ -83,6 +83,8 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
         const eventData = Array.isArray(payload.data) ? payload.data[0] : payload.data;
         let organizationId =
           eventData?.refId && /^[0-9a-f-]{36}$/i.test(eventData.refId) ? eventData.refId : null;
+        // Fallback apenas quando a Cakto não devolve o refId: o e-mail digitado no
+        // checkout pode ser de outra conta, então nunca deve sobrepor o refId.
         if (!organizationId && eventData?.customer?.email) {
           const { data: profiles } = await supabaseAdmin
             .from("profiles")
