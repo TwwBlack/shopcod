@@ -95,7 +95,12 @@ export const startCheckout = createServerFn({ method: "POST" })
       };
     }
 
-    return { status: "ok" as const, url };
+    // Sempre identifica a organização no checkout: o webhook usa o refId como
+    // fonte de verdade, nunca o e-mail digitado pelo cliente na tela de pagamento.
+    const checkoutUrl = new URL(url);
+    checkoutUrl.searchParams.set("refId", data.organizationId);
+
+    return { status: "ok" as const, url: checkoutUrl.toString() };
   });
 
 export const cancelSubscription = createServerFn({ method: "POST" })
