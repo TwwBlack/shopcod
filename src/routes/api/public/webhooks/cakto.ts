@@ -81,7 +81,15 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
         }
 
         const eventData = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as
-          | (NonNullable<typeof payload.data> extends Array<infer T> ? T : never) & {
+          | {
+              id?: string;
+              refId?: string;
+              customer?: { id?: string; email?: string };
+              subscription?: { id?: string; current_period_end?: string } | null;
+              plan?: string;
+              plan_code?: string;
+              period_end?: string;
+              current_period_end?: string;
               sck?: string | null;
               utm_content?: string | null;
               checkoutUrl?: string | null;
