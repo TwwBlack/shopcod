@@ -80,11 +80,43 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
           return new Response("Invalid webhook secret", { status: 401 });
         }
 
-        const eventData = Array.isArray(payload.data) ? payload.data[0] : payload.data;
-        let organizationId =
-          eventData?.refId && /^[0-9a-f-]{36}$/i.test(eventData.refId) ? eventData.refId : null;
-        // Fallback apenas quando a Cakto não devolve o refId: o e-mail digitado no
-        // checkout pode ser de outra conta, então nunca deve sobrepor o refId.
+        const eventData = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as
+          | (NonNullable<typeof payload.data> extends Array<infer T> ? T : never) & {
+              sck?: string | null;
+              utm_content?: string | null;
+              checkoutUrl?: string | null;
+              offer?: { id?: string } | null;
+            }
+          | undefined;
+        const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+        let resolvedBy: string | null = null;
+        let organizationId: string | null = null;
+        // 1) Código da empresa enviado no link de checkout (sck / utm_content).
+        for (const candidate of [eventData?.sck, eventData?.utm_content, eventData?.refId]) {
+          if (isUuid(candidate)) {
+            const { data: org } = await supabaseAdmin.from("organizations").select("id").eq("id", candidate).maybeSingle();
+            if (org) {
+              organizationId = org.id;
+              resolvedBy = "checkout_ref";
+              break;
+            }
+          }
+        }
+        // 2) Assinatura já conhecida (renovações, cancelamentos, atrasos).
+        const knownSubscriptionId = eventData?.subscription?.id;
+        if (!organizationId && knownSubscriptionId) {
+          const { data: sub } = await supabaseAdmin
+            .from("subscriptions")
+            .select("organization_id")
+            .eq("provider", "cakto")
+            .eq("provider_subscription_id", knownSubscriptionId)
+            .maybeSingle();
+          if (sub) {
+            organizationId = sub.organization_id;
+            resolvedBy = "subscription";
+          }
+        }
+        // 3) Último recurso: e-mail do checkout, só se identificar uma única conta.
         if (!organizationId && eventData?.customer?.email) {
           const { data: profiles } = await supabaseAdmin
             .from("profiles")
@@ -97,9 +129,34 @@ export const Route = createFileRoute("/api/public/webhooks/cakto")({
               .select("organization_id")
               .eq("user_id", profiles[0].id)
               .limit(2);
-            if (memberships?.length === 1 && memberships[0]) organizationId = memberships[0].organization_id;
+            if (memberships?.length === 1 && memberships[0]) {
+              organizationId = memberships[0].organization_id;
+              resolvedBy = "email";
+            }
           }
         }
+
+        // Plano e período a partir da oferta da Cakto (link cadastrado em cada plano).
+        let offerPlanCode: string | null = null;
+        let offerPeriod: "monthly" | "yearly" | null = null;
+        const offerId = eventData?.offer?.id ?? null;
+        if (offerId) {
+          const { data: planRows } = await supabaseAdmin
+            .from("plans")
+            .select("code, cakto_checkout_url_monthly, cakto_checkout_url_yearly");
+          const matches = (u: string | null) => {
+            if (!u) return false;
+            const slug = u.split("/").pop()?.split("?")[0] ?? "";
+            return slug === offerId || slug.split("_")[0] === offerId;
+          };
+          for (const p of planRows ?? []) {
+            if (matches(p.cakto_checkout_url_monthly)) { offerPlanCode = p.code; offerPeriod = "monthly"; break; }
+            if (matches(p.cakto_checkout_url_yearly)) { offerPlanCode = p.code; offerPeriod = "yearly"; break; }
+          }
+        }
+        // Nunca guardar o segredo do webhook no histórico.
+        const { secret: _omitSecret, ...storedPayload } = payload;
+        void _omitSecret;
         const eventType = payload.event ?? "unknown";
 
         const statusByEvent: Record<string, string> = {
