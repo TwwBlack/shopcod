@@ -23,7 +23,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { listLeadConversations, listLeads, saveLead } from "@/lib/leads.functions";
+import { deleteLeads, listLeadConversations, listLeads, saveLead } from "@/lib/leads.functions";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { toast } from "sonner";
 import { uploadMedia } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/_authenticated/app/leads")({
@@ -65,6 +67,10 @@ function LeadsPage() {
   const [form, setForm] = useState({ name: "", phone: "", status: "novo" });
   const [selectedLead, setSelectedLead] = useState<LeadRow | null>(null);
   const upload = useServerFn(uploadMedia);
+  const removeLeads = useServerFn(deleteLeads);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const leads = useQuery({
     queryKey: ["leads", organizationId],
@@ -136,6 +142,18 @@ function LeadsPage() {
           action={<Button onClick={() => setOpen(true)}>Adicionar lead</Button>}
         />
       ) : (
+        <>
+        {selected.length ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">{selected.length} selecionado(s)</span>
+            <Button size="sm" variant="destructive" onClick={() => setDeleteIds(selected)}>
+              Excluir selecionados
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
+              Limpar seleção
+            </Button>
+          </div>
+        ) : null}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {statuses.map((status) => {
             const items = leads.data.filter((lead) => lead.status === status.value);
@@ -149,7 +167,25 @@ function LeadsPage() {
                 <ul className="mt-3 space-y-2">
                   {items.map((lead) => (
                     <li key={lead.id} className="rounded-lg border border-border p-3">
-                      <p className="text-sm font-medium">{lead.name}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <label className="flex items-center gap-2 text-sm font-medium">
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar ${lead.name}`}
+                            className="size-4 accent-primary"
+                            checked={selected.includes(lead.id)}
+                            onChange={(event) =>
+                              setSelected((prev) =>
+                                event.target.checked ? [...prev, lead.id] : prev.filter((id) => id !== lead.id),
+                              )
+                            }
+                          />
+                          {lead.name}
+                        </label>
+                        <button type="button" className="text-xs text-destructive" onClick={() => setDeleteIds([lead.id])}>
+                          Excluir
+                        </button>
+                      </div>
                       <button type="button" className="mt-2 text-xs text-primary" onClick={() => setSelectedLead(lead)}>Ver perfil do cliente</button>
                       {lead.phone ? (
                         <p className="text-xs text-muted-foreground">{lead.phone}</p>
@@ -178,7 +214,39 @@ function LeadsPage() {
             );
           })}
         </div>
+        </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteIds)}
+        onOpenChange={(value) => !value && setDeleteIds(null)}
+        destructive
+        pending={deleting}
+        title={deleteIds && deleteIds.length > 1 ? `Excluir ${deleteIds.length} leads?` : "Excluir este lead?"}
+        description={
+          <div className="space-y-2">
+            <p>O lead deixará de aparecer no seu CRM. Conversas e registros associados serão tratados conforme as regras de retenção da plataforma.</p>
+            <p>As conversas e as vendas ligadas a ele continuam guardadas no histórico, apenas sem o vínculo com o lead.</p>
+          </div>
+        }
+        confirmLabel="Excluir lead"
+        onConfirm={async () => {
+          if (!deleteIds) return;
+          setDeleting(true);
+          try {
+            await removeLeads({ data: { organizationId: organizationId!, ids: deleteIds } });
+            toast.success(deleteIds.length > 1 ? "Leads excluídos." : "Lead excluído.");
+            setSelected((prev) => prev.filter((id) => !deleteIds.includes(id)));
+            setDeleteIds(null);
+            void queryClient.invalidateQueries({ queryKey: ["leads"] });
+            void queryClient.invalidateQueries({ queryKey: ["workspace"] });
+          } catch {
+            toast.error("Não conseguimos excluir. Tente novamente.");
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

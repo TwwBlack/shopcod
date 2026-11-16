@@ -119,3 +119,34 @@ export const deleteLead = createServerFn({ method: "POST" })
     if (error) throw new Error("Não conseguimos excluir o lead.");
     return { ok: true };
   });
+
+const deleteLeadsSchema = z.object({
+  organizationId: z.string().uuid(),
+  ids: z.array(z.string().uuid()).min(1).max(200),
+});
+
+/**
+ * Deletes leads of the caller's organization. Conversations and sales are kept
+ * (their lead link becomes empty), preserving commercial and financial history.
+ */
+export const deleteLeads = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => deleteLeadsSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: removed, error } = await context.supabase
+      .from("leads")
+      .delete()
+      .in("id", data.ids)
+      .eq("organization_id", data.organizationId)
+      .select("id");
+    if (error) throw new Error("Não conseguimos excluir o lead.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: data.organizationId,
+      actor_id: context.userId,
+      action: "lead.delete",
+      entity: "lead",
+      context: { count: removed?.length ?? 0, ids: (removed ?? []).map((r) => r.id) },
+    });
+    return { deleted: removed?.length ?? 0 };
+  });
