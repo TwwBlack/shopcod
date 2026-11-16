@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Package } from "lucide-react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { useState } from "react";
+import { toast } from "sonner";
 import { uploadMedia, removeMedia } from "@/lib/media.functions";
 
 import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/app/states";
@@ -23,6 +24,7 @@ import { useWorkspace } from "@/hooks/use-workspace";
 import { formatBRL } from "@/lib/format";
 import {
   archiveProduct,
+  deleteProducts,
   duplicateProduct,
   restoreProduct,
   listProducts,
@@ -77,6 +79,10 @@ function ProductsPage() {
   const persist = useServerFn(saveProduct);
   const archive = useServerFn(archiveProduct);
   const restore = useServerFn(restoreProduct);
+  const removeProducts = useServerFn(deleteProducts);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<{ ids: string[]; label: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<Tab>("active");
   const [pendingAction, setPendingAction] = useState<
     { kind: "archive" | "restore"; id: string; name: string } | null
@@ -197,10 +203,42 @@ function ProductsPage() {
           action={tab === "archived" ? undefined : <Button onClick={() => setOpen(true)}>Adicionar produto</Button>}
         />
       ) : (
+        <>
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-2 text-muted-foreground">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              checked={selected.length > 0 && selected.length === products.data.length}
+              onChange={(event) => setSelected(event.target.checked ? products.data!.map((p) => p.id) : [])}
+            />
+            Selecionar todos
+          </label>
+          {selected.length ? (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => setDeleteTarget({ ids: selected, label: `${selected.length} produto(s)` })}
+            >
+              Excluir selecionados ({selected.length})
+            </Button>
+          ) : null}
+        </div>
         <ul className="grid gap-3 sm:grid-cols-2">
           {products.data.map((product) => (
             <li key={product.id} className="rounded-xl border border-border bg-card p-4">
               <div className="flex items-start justify-between gap-3">
+                <input
+                  type="checkbox"
+                  aria-label={`Selecionar ${product.name}`}
+                  className="mt-1 size-4 accent-primary"
+                  checked={selected.includes(product.id)}
+                  onChange={(event) =>
+                    setSelected((prev) =>
+                      event.target.checked ? [...prev, product.id] : prev.filter((id) => id !== product.id),
+                    )
+                  }
+                />
                 {product.image_url ? (
                   <img src={product.image_url} alt="" className="mr-3 size-16 rounded-lg object-cover" />
                 ) : (
@@ -276,11 +314,45 @@ function ProductsPage() {
                 >
                   {product.status === "archived" ? "Restaurar produto" : "Arquivar"}
                 </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setDeleteTarget({ ids: [product.id], label: product.name })}
+                >
+                  Excluir
+                </Button>
               </div>
             </li>
           ))}
         </ul>
+        </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(value) => !value && setDeleteTarget(null)}
+        destructive
+        pending={deleting}
+        title={deleteTarget && deleteTarget.ids.length > 1 ? `Excluir ${deleteTarget.ids.length} produtos?` : "Excluir este produto?"}
+        description="Esta ação removerá o produto do catálogo. Registros históricos de vendas e conversas poderão ser preservados para manter a integridade do sistema."
+        confirmLabel="Excluir produto"
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await removeProducts({ data: { organizationId: organizationId!, ids: deleteTarget.ids } });
+            toast.success(deleteTarget.ids.length > 1 ? "Produtos excluídos." : "Produto excluído.");
+            setSelected((prev) => prev.filter((id) => !deleteTarget.ids.includes(id)));
+            setDeleteTarget(null);
+            invalidate();
+          } catch {
+            toast.error("Não conseguimos excluir. Tente novamente.");
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(pendingAction)}

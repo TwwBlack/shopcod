@@ -111,17 +111,35 @@ export const restoreProduct = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const deleteProduct = createServerFn({ method: "POST" })
+const bulkSchema = z.object({
+  organizationId: z.string().uuid(),
+  ids: z.array(z.string().uuid()).min(1).max(200),
+});
+
+/**
+ * Hard-deletes products of the caller's organization. Sales keep product_name and amount
+ * (product_id becomes null via FK), so financial history stays intact.
+ */
+export const deleteProducts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => idSchema.parse(data))
+  .inputValidator((data: unknown) => bulkSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase
+    const { data: removed, error } = await context.supabase
       .from("products")
       .delete()
-      .eq("id", data.id)
-      .eq("organization_id", data.organizationId);
+      .in("id", data.ids)
+      .eq("organization_id", data.organizationId)
+      .select("id,name");
     if (error) throw new Error("Não conseguimos excluir o produto.");
-    return { ok: true };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: data.organizationId,
+      actor_id: context.userId,
+      action: "product.delete",
+      entity: "product",
+      context: { products: removed ?? [] },
+    });
+    return { deleted: removed?.length ?? 0 };
   });
 
 export const duplicateProduct = createServerFn({ method: "POST" })
