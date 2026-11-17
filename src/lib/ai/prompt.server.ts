@@ -28,6 +28,7 @@ type Product = {
   payment_link: string | null;
   is_available: boolean;
   category: string | null;
+  extra_info?: string | null;
 };
 
 type Knowledge = { title: string; content: string };
@@ -70,6 +71,7 @@ export function buildSystemPrompt(input: {
             `- ${product.name} — ${price}`,
             product.category ? `  categoria: ${product.category}` : null,
             product.description ? `  descrição: ${product.description}` : null,
+            product.extra_info ? `  detalhes: ${product.extra_info.replace(/\n/g, "; ")}` : null,
             `  disponibilidade: ${product.is_available ? "disponível" : "indisponível"}`,
             product.payment_link ? `  link de pagamento: ${product.payment_link}` : null,
           ]
