@@ -91,3 +91,44 @@ export async function generateReply(
       : undefined,
   };
 }
+
+/** Vision call that must answer with a JSON object. Images are data URLs. */
+export async function generateVisionJson(
+  instruction: string,
+  images: string[],
+): Promise<{ json: unknown; provider: string; model: string }> {
+  const provider = resolveProvider();
+  if (!provider) throw new AIProviderNotConfiguredError();
+  const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` },
+    body: JSON.stringify({
+      model: provider.model,
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: instruction },
+            ...images.map((url) => ({ type: "image_url", image_url: { url } })),
+          ],
+        },
+      ],
+    }),
+  });
+  if (response.status === 429) throw new Error("Muitas leituras em pouco tempo. Aguarde um instante e tente de novo.");
+  if (response.status === 402) throw new Error("Os créditos de IA da plataforma acabaram.");
+  if (!response.ok) {
+    console.error("[ai-vision] erro", response.status, (await response.text()).slice(0, 500));
+    throw new Error("Não conseguimos ler as imagens agora. Tente novamente.");
+  }
+  const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+  const raw = payload.choices?.[0]?.message?.content ?? "";
+  const cleaned = raw.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  try {
+    return { json: JSON.parse(cleaned), provider: provider.name, model: provider.model };
+  } catch {
+    throw new Error("A IA não devolveu uma leitura válida. Tente uma foto mais nítida.");
+  }
+}

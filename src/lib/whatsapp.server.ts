@@ -100,7 +100,7 @@ async function generateConversationReply(organizationId: string, conversationId:
     supabaseAdmin
       .from("products")
       .select(
-        "name, description, price_cents, promo_price_cents, payment_link, is_available, category",
+        "name, description, price_cents, promo_price_cents, payment_link, is_available, category, extra_info",
       )
       .eq("organization_id", organizationId)
       .eq("status", "active")

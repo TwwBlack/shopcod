@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { formatBRL } from "@/lib/format";
+import { MenuImportDialog } from "@/components/app/menu-import-dialog";
 import {
   archiveProduct,
   deleteProducts,
@@ -147,6 +148,8 @@ function ProductsPage() {
         title="Produtos"
         description="Seu vendedor só fala do que estiver cadastrado aqui."
         action={
+          <div className="flex flex-wrap gap-2">
+          <MenuImportDialog organizationId={organizationId} />
           <Button
             onClick={() => {
               setForm(emptyForm);
@@ -156,6 +159,7 @@ function ProductsPage() {
           >
             Adicionar produto
           </Button>
+          </div>
         }
       />
 
