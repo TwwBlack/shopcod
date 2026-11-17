@@ -254,16 +254,19 @@ export const extractMenuProducts = createServerFn({ method: "POST" })
       seen.add(key);
     }
 
-    await context.supabase.from("audit_logs").insert({
-      organization_id: data.organizationId, actor_user_id: context.userId,
-      action: "product.ai_extract", entity_type: "product",
-      metadata: { images: data.images.length, items: items.length, provider: result.provider },
-    } as never);
+    {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("audit_logs").insert({
+        organization_id: data.organizationId, actor_id: context.userId,
+        action: "product.ai_extract", entity: "product",
+        context: { images: data.images.length, items: items.length, provider: result.provider },
+      });
+    }
 
     return { items, legible: parsed.legible !== false && items.length > 0 };
   });
 
-const bulkSchema = z.object({
+const extractedBulkSchema = z.object({
   organizationId: z.string().uuid(),
   items: z.array(z.object({
     name: z.string().trim().min(2).max(120),
@@ -278,7 +281,7 @@ const bulkSchema = z.object({
 
 export const saveExtractedProducts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => bulkSchema.parse(data))
+  .inputValidator((data: unknown) => extractedBulkSchema.parse(data))
   .handler(async ({ data, context }) => {
     const { requireActiveAccess } = await import("@/lib/access.server");
     await requireActiveAccess(data.organizationId);
@@ -301,9 +304,10 @@ export const saveExtractedProducts = createServerFn({ method: "POST" })
     }));
     const { error } = await context.supabase.from("products").insert(rows);
     if (error) throw new Error("Não conseguimos salvar os produtos.");
-    await context.supabase.from("audit_logs").insert({
-      organization_id: data.organizationId, actor_user_id: context.userId,
-      action: "product.ai_import", entity_type: "product", metadata: { count: rows.length },
-    } as never);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: data.organizationId, actor_id: context.userId,
+      action: "product.ai_import", entity: "product", context: { count: rows.length },
+    });
     return { saved: rows.length };
   });
