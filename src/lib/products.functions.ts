@@ -164,3 +164,146 @@ export const duplicateProduct = createServerFn({ method: "POST" })
     if (insertError) throw new Error("Não conseguimos duplicar o produto.");
     return { ok: true };
   });
+
+// ============ Cadastro de produtos por foto (IA) ============
+
+const extractSchema = z.object({
+  organizationId: z.string().uuid(),
+  images: z
+    .array(z.string().max(7_000_000).regex(/^data:image\/(png|jpeg|webp);base64,/, "Envie fotos JPG, PNG ou WEBP."))
+    .min(1)
+    .max(6),
+});
+
+export type ExtractedProduct = {
+  name: string;
+  description: string | null;
+  price_cents: number | null;
+  category: string | null;
+  variations: string | null;
+  addons: string | null;
+  available: boolean;
+  doubtful_fields: string[];
+  duplicate_of: string | null;
+};
+
+const MENU_PROMPT = `Você lê fotos de cardápios, catálogos ou listas de preços de pequenos negócios brasileiros.
+Extraia SOMENTE o que está escrito de forma legível. NUNCA invente produto, preço, descrição, variação ou disponibilidade.
+Se um preço estiver ilegível, cortado ou ausente, use null em price e inclua "price" em doubtful.
+Se o nome estiver incerto, inclua "name" em doubtful. Se nada for legível, devolva items vazio.
+Combos são produtos próprios. Sabores/cores/tamanhos/modelos vão em variations (texto, com preços se houver, ex.: "P R$ 30,00; M R$ 40,00").
+Adicionais com preço vão em addons (ex.: "Bacon +R$ 4,00"). Categoria: use os títulos/seções do próprio material.
+available=false apenas se o material indicar "esgotado"/"indisponível".
+Responda apenas JSON: {"items":[{"name":string,"description":string|null,"price":number|null (em reais, ex 29.9),"category":string|null,"variations":string|null,"addons":string|null,"available":boolean,"doubtful":string[]}],"legible":boolean}`;
+
+function norm(s: string) {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+export const extractMenuProducts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => extractSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: member } = await context.supabase
+      .from("organizations").select("id").eq("id", data.organizationId).maybeSingle();
+    if (!member) throw new Error("Empresa não encontrada.");
+    const { requireActiveAccess } = await import("@/lib/access.server");
+    await requireActiveAccess(data.organizationId);
+    for (const img of data.images) {
+      const size = Math.floor(((img.split(",")[1] ?? "").length * 3) / 4);
+      if (size > 5 * 1024 * 1024) throw new Error("Cada foto deve ter no máximo 5 MB.");
+    }
+
+    const { generateVisionJson, AIProviderNotConfiguredError } = await import("@/lib/ai/provider.server");
+    let result: Awaited<ReturnType<typeof generateVisionJson>>;
+    try {
+      result = await generateVisionJson(MENU_PROMPT, data.images);
+    } catch (e) {
+      if (e instanceof AIProviderNotConfiguredError)
+        throw new Error("A leitura por IA ainda não está ativada na plataforma. Fale com o suporte.");
+      throw e;
+    }
+
+    const parsed = result.json as { items?: unknown[]; legible?: boolean };
+    const { data: existing } = await context.supabase
+      .from("products").select("name").eq("organization_id", data.organizationId);
+    const existingNames = new Map((existing ?? []).map((p) => [norm(p.name), p.name]));
+    const seen = new Set<string>();
+
+    const items: ExtractedProduct[] = [];
+    for (const raw of (parsed.items ?? []).slice(0, 150)) {
+      const r = raw as Record<string, unknown>;
+      const name = typeof r["name"] === "string" ? r["name"].trim().slice(0, 120) : "";
+      if (name.length < 2) continue;
+      const doubtful = Array.isArray(r["doubtful"]) ? r["doubtful"].filter((x): x is string => typeof x === "string") : [];
+      const price = typeof r["price"] === "number" && r["price"] >= 0 && r["price"] < 1_000_000 ? Math.round(r["price"] * 100) : null;
+      if (price === null && !doubtful.includes("price")) doubtful.push("price");
+      const key = norm(name);
+      const str = (k: string, max: number) => (typeof r[k] === "string" && (r[k] as string).trim() ? (r[k] as string).trim().slice(0, max) : null);
+      items.push({
+        name,
+        description: str("description", 2000),
+        price_cents: price,
+        category: str("category", 60),
+        variations: str("variations", 1000),
+        addons: str("addons", 1000),
+        available: r["available"] !== false,
+        doubtful_fields: doubtful,
+        duplicate_of: existingNames.get(key) ?? (seen.has(key) ? "repetido nesta leitura" : null),
+      });
+      seen.add(key);
+    }
+
+    await context.supabase.from("audit_logs").insert({
+      organization_id: data.organizationId, actor_user_id: context.userId,
+      action: "product.ai_extract", entity_type: "product",
+      metadata: { images: data.images.length, items: items.length, provider: result.provider },
+    } as never);
+
+    return { items, legible: parsed.legible !== false && items.length > 0 };
+  });
+
+const bulkSchema = z.object({
+  organizationId: z.string().uuid(),
+  items: z.array(z.object({
+    name: z.string().trim().min(2).max(120),
+    description: z.string().max(2000).nullable(),
+    price_cents: z.number().int().min(0).max(100000000),
+    category: z.string().max(60).nullable(),
+    variations: z.string().max(1000).nullable(),
+    addons: z.string().max(1000).nullable(),
+    available: z.boolean(),
+  })).min(1).max(150),
+});
+
+export const saveExtractedProducts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => bulkSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    const { requireActiveAccess } = await import("@/lib/access.server");
+    await requireActiveAccess(data.organizationId);
+    const { getEntitlements } = await import("@/lib/entitlements.server");
+    const ent = await getEntitlements(data.organizationId);
+    const limit = Number(ent.limits["produtos"] ?? 0);
+    const used = Number(ent.usage["produtos"] ?? 0);
+    if (limit > 0 && used + data.items.length > limit)
+      throw new Error(`Seu plano permite ${limit} produtos e você já tem ${used}. Desmarque alguns ou faça upgrade.`);
+
+    const rows = data.items.map((i) => ({
+      organization_id: data.organizationId,
+      name: i.name,
+      description: i.description,
+      price_cents: i.price_cents,
+      category: i.category,
+      is_available: i.available,
+      status: "active" as const,
+      extra_info: [i.variations ? `Variações: ${i.variations}` : null, i.addons ? `Adicionais: ${i.addons}` : null].filter(Boolean).join("\n") || null,
+    }));
+    const { error } = await context.supabase.from("products").insert(rows);
+    if (error) throw new Error("Não conseguimos salvar os produtos.");
+    await context.supabase.from("audit_logs").insert({
+      organization_id: data.organizationId, actor_user_id: context.userId,
+      action: "product.ai_import", entity_type: "product", metadata: { count: rows.length },
+    } as never);
+    return { saved: rows.length };
+  });
