@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Profile photos use owner-checked upload paths and five-minute signed Storage links issued only to the owner or a verified platform administrator; the public media route rejects profile paths to prevent unauthenticated access.

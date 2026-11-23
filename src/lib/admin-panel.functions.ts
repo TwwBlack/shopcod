@@ -127,7 +127,7 @@ export const listAdminUsers = createServerFn({ method: "GET" })
 
     let query = supabaseAdmin
       .from("profiles")
-      .select("id, full_name, email, created_at, last_login_at", { count: "exact" })
+      .select("id, full_name, email, avatar_url, created_at, last_login_at", { count: "exact" })
       .order("created_at", { ascending: false });
 
     const search = data.search?.trim();
@@ -156,7 +156,8 @@ export const listAdminUsers = createServerFn({ method: "GET" })
       .select("organization_id, plan_code, status, trial_started_at, trial_ends_at, current_period_end")
       .in("organization_id", orgIds.length ? orgIds : ["00000000-0000-0000-0000-000000000000"]);
 
-    const rows = (profiles ?? []).map((profile) => {
+    const { signProfilePhoto } = await import("@/lib/profile-media.server");
+    const rows = await Promise.all((profiles ?? []).map(async (profile) => {
       const membership = (members.data ?? []).find((m) => m.user_id === profile.id);
       const org = membership?.organizations as
         | { id: string; name: string; blocked_at: string | null }
@@ -170,6 +171,7 @@ export const listAdminUsers = createServerFn({ method: "GET" })
         id: profile.id,
         name: profile.full_name,
         email: profile.email,
+        avatarUrl: await signProfilePhoto(supabaseAdmin, profile.avatar_url, profile.id),
         createdAt: profile.created_at,
         lastLoginAt: profile.last_login_at,
         role,
@@ -181,7 +183,7 @@ export const listAdminUsers = createServerFn({ method: "GET" })
         trialStartedAt: subscription?.trial_started_at ?? null,
         trialEndsAt: subscription?.trial_ends_at ?? null,
       };
-    });
+    }));
 
     const filtered = data.status
       ? rows.filter((row) =>
@@ -201,7 +203,7 @@ export const getAdminUser = createServerFn({ method: "GET" })
 
     const { data: profile } = await supabaseAdmin
       .from("profiles")
-      .select("id, full_name, email, created_at, last_login_at")
+      .select("id, full_name, email, avatar_url, created_at, last_login_at")
       .eq("id", data.userId)
       .maybeSingle();
     if (!profile) throw new Error("Usuário não encontrado.");
@@ -229,8 +231,9 @@ export const getAdminUser = createServerFn({ method: "GET" })
       supabaseAdmin.from("user_roles").select("role").eq("user_id", data.userId),
     ]);
 
+    const { signProfilePhoto } = await import("@/lib/profile-media.server");
     return {
-      profile,
+      profile: { ...profile, avatar_url: await signProfilePhoto(supabaseAdmin, profile.avatar_url, profile.id) },
       organization: (membership?.organizations ?? null) as {
         id: string;
         name: string;

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
+import { UserProfileAvatar } from "@/components/app/user-profile-avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +20,16 @@ import { deleteAdminUser, getAdminUser, listAdminUsers, runAdminAction } from "@
 import { formatDate, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin/usuarios")({
+  head: () => ({
+    meta: [
+      { title: "Usuários — Administração Vendra" },
+      { name: "description", content: "Consulte perfis, empresas e assinaturas dos usuários da Vendra." },
+      { property: "og:title", content: "Usuários — Administração Vendra" },
+      { property: "og:description", content: "Consulte perfis, empresas e assinaturas dos usuários da Vendra." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: AdminUsers,
 });
 
@@ -61,6 +72,7 @@ function AdminUsers() {
   const users = useQuery({
     queryKey: ["admin-users", term, status, page],
     retry: false,
+    refetchInterval: 240_000,
     queryFn: () =>
       fetchUsers({
         data: { search: term || undefined, status: status || undefined, page, pageSize: 20 },
@@ -125,7 +137,8 @@ function AdminUsers() {
                     <th className="px-3 py-2">E-mail</th>
                     <th className="px-3 py-2">Empresa</th>
                     <th className="px-3 py-2">Plano</th>
-                    <th className="px-3 py-2">Situação</th>
+                    <th className="px-3 py-2">Conta</th>
+                    <th className="px-3 py-2">Assinatura</th>
                     <th className="px-3 py-2">Cadastro</th>
                     <th className="px-3 py-2">Último acesso</th>
                     <th className="px-3 py-2" />
@@ -135,12 +148,17 @@ function AdminUsers() {
                   {users.data.rows.map((user) => (
                     <tr key={user.id}>
                       <td className="px-3 py-2 font-medium">
-                        {user.name ?? "—"}
-                        {user.role === "admin" ? (
-                          <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
-                            admin
-                          </span>
-                        ) : null}
+                        <div className="flex min-w-44 items-center gap-3">
+                          <UserProfileAvatar name={user.name} email={user.email} url={user.avatarUrl} />
+                          <div className="min-w-0 break-words">
+                            {user.name || "Sem nome"}
+                            {user.role === "admin" ? (
+                              <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                                Administrador
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">{user.email ?? "—"}</td>
                       <td className="px-3 py-2 text-muted-foreground">
@@ -148,11 +166,10 @@ function AdminUsers() {
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">{user.plan ?? "—"}</td>
                       <td className="px-3 py-2 text-muted-foreground">
-                        {user.blocked
-                          ? "Bloqueado"
-                          : user.status
-                            ? (statusLabels[user.status] ?? user.status)
-                            : "—"}
+                        {user.blocked ? "Bloqueada" : "Sem bloqueio"}
+                      </td>
+                      <td className="px-3 py-2 text-muted-foreground">
+                        {user.status ? (statusLabels[user.status] ?? user.status) : "Sem assinatura"}
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">{formatDate(user.createdAt)}</td>
                       <td className="px-3 py-2 text-muted-foreground">
@@ -241,7 +258,11 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
     queryKey: ["admin-user", userId],
     enabled: Boolean(userId),
     retry: false,
-    queryFn: () => fetchUser({ data: { userId: userId! } }),
+    refetchInterval: 240_000,
+    queryFn: () => {
+      if (!userId) throw new Error("Selecione uma conta.");
+      return fetchUser({ data: { userId } });
+    },
   });
 
   async function confirm() {
@@ -300,6 +321,13 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
 
           {data ? (
             <div className="space-y-5 text-sm">
+              <div className="flex items-center gap-4">
+                <UserProfileAvatar name={data.profile.full_name} email={data.profile.email} url={data.profile.avatar_url} className="size-16 text-xl" />
+                <div className="min-w-0 break-words">
+                  <p className="font-semibold">{data.profile.full_name || "Sem nome"}</p>
+                  <p className="text-muted-foreground">{data.profile.email ?? "—"}</p>
+                </div>
+              </div>
               <section className="grid gap-2 sm:grid-cols-2">
                 <Field label="Nome" value={data.profile.full_name ?? "—"} />
                 <Field label="E-mail" value={data.profile.email ?? "—"} />

@@ -62,7 +62,7 @@ function AdminLayout() {
   return (
     <div className="min-h-screen bg-muted/30">
       <header className="sticky top-0 z-20 border-b border-border bg-card">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <BrandMark />
             <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">

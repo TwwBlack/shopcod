@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { parseImageDataUrl } from "@/lib/profile-image";
 
 const uploadSchema = z.object({
   organizationId: z.string().uuid(),
@@ -10,21 +11,11 @@ const uploadSchema = z.object({
   dataUrl: z.string().max(8_000_000),
 });
 
-function parseDataUrl(dataUrl: string) {
-  const match = dataUrl.match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
-  const contentType = match?.[1];
-  const base64 = match?.[2];
-  if (!contentType || !base64) throw new Error("Escolha uma imagem PNG, JPG, WEBP ou GIF.");
-  const buffer = Buffer.from(base64, "base64");
-  if (buffer.byteLength > 5 * 1024 * 1024) throw new Error("A imagem deve ter no máximo 5 MB.");
-  return { contentType, buffer, extension: (contentType.split("/")[1] ?? "jpg").replace("jpeg", "jpg") };
-}
-
 export const uploadMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => uploadSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const parsed = parseDataUrl(data.dataUrl);
+    const parsed = parseImageDataUrl(data.dataUrl);
     const table =
       data.entity === "product"
         ? ("products" as const)
@@ -35,6 +26,13 @@ export const uploadMedia = createServerFn({ method: "POST" })
             : ("profiles" as const);
     if (data.entity === "profile") {
       if (data.entityId !== context.userId) throw new Error("Você só pode alterar a sua própria foto.");
+      const { data: membership } = await context.supabase
+        .from("organization_members")
+        .select("organization_id")
+        .eq("user_id", context.userId)
+        .eq("organization_id", data.organizationId)
+        .maybeSingle();
+      if (!membership) throw new Error("Você não tem acesso a esta empresa.");
       const { data: ownedProfile } = await context.supabase
         .from("profiles")
         .select("id")
@@ -71,7 +69,27 @@ export const uploadMedia = createServerFn({ method: "POST" })
         ? await update
         : await update.eq("organization_id" as never, data.organizationId);
     if (error) throw new Error("Não conseguimos vincular a imagem.");
+    if (data.entity === "profile") {
+      const { signProfilePhoto } = await import("@/lib/profile-media.server");
+      const signedUrl = await signProfilePhoto(supabaseAdmin, mediaUrl, context.userId);
+      if (!signedUrl) throw new Error("A foto foi salva, mas não conseguimos abri-la agora. Atualize a página.");
+      return { url: signedUrl };
+    }
     return { url: mediaUrl };
+  });
+
+export const getMyProfilePhoto = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { data: profile, error } = await context.supabase
+      .from("profiles")
+      .select("avatar_url")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (error) throw new Error("Não conseguimos carregar sua foto.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { signProfilePhoto } = await import("@/lib/profile-media.server");
+    return signProfilePhoto(supabaseAdmin, profile?.avatar_url ?? null, context.userId);
   });
 
 export const removeMedia = createServerFn({ method: "POST" })

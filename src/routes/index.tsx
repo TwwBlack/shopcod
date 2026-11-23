@@ -35,6 +35,8 @@ export const Route = createFileRoute("/")({
         content:
           "Atenda seus clientes, responda dúvidas e transforme mais conversas em oportunidades de venda.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Home,

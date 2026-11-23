@@ -15,7 +15,9 @@ import { Label } from "@/components/ui/label";
 import { useSession } from "@/hooks/use-session";
 import { useWorkspace, useRefreshWorkspace } from "@/hooks/use-workspace";
 import { supabase } from "@/integrations/supabase/client";
-import { uploadMedia } from "@/lib/media.functions";
+import { getMyProfilePhoto, uploadMedia } from "@/lib/media.functions";
+import { validateProfileImageFile } from "@/lib/profile-image";
+import { UserProfileAvatar } from "@/components/app/user-profile-avatar";
 import { formatDate, formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/app/perfil")({
@@ -64,17 +66,21 @@ function ProfilePage() {
   const canEditCompany = workspace?.role === "owner" || workspace?.role === "admin";
   const queryClient = useQueryClient();
   const upload = useServerFn(uploadMedia);
+  const fetchPhoto = useServerFn(getMyProfilePhoto);
 
   const profile = useQuery({
     queryKey: ["profile", user?.id],
     enabled: Boolean(user?.id),
+    refetchInterval: 240_000,
     queryFn: async () => {
-      const { data } = await supabase
+      if (!user) return null;
+      const { data, error } = await supabase
         .from("profiles")
         .select("full_name, email, avatar_url, phone, last_login_at, created_at")
-        .eq("id", user!.id)
+        .eq("id", user.id)
         .maybeSingle();
-      return data;
+      if (error) throw new Error("Não conseguimos carregar seus dados.");
+      return data ? { ...data, avatar_url: await fetchPhoto() } : null;
     },
   });
 
@@ -117,10 +123,10 @@ function ProfilePage() {
       }
 
       if (avatarPreview?.startsWith("data:")) {
-        const result = await upload({
+        await upload({
           data: { organizationId, entity: "profile", entityId: user.id, dataUrl: avatarPreview },
         });
-        setAvatarPreview(result.url);
+        setAvatarPreview(null);
       }
       setNotice("Dados atualizados.");
       void queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
@@ -154,7 +160,6 @@ function ProfilePage() {
   }
 
   const avatarUrl = avatarPreview ?? profile.data?.avatar_url ?? null;
-  const initials = (name || profile.data?.email || "?").slice(0, 1).toUpperCase();
   const access = workspace?.access;
   const plan = workspace?.subscription?.plans;
 
@@ -165,14 +170,8 @@ function ProfilePage() {
       <section className="mb-6 rounded-xl border border-border bg-card p-5">
         <h2 className="text-base font-semibold">Dados pessoais</h2>
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="Sua foto de perfil" className="size-16 rounded-full object-cover" />
-          ) : (
-            <span className="grid size-16 place-items-center rounded-full bg-muted text-xl font-semibold">
-              {initials}
-            </span>
-          )}
-          <div className="space-y-2">
+          <UserProfileAvatar name={name} email={profile.data?.email ?? null} url={avatarUrl} className="size-16 text-xl" />
+          <div className="min-w-0 flex-1 space-y-2">
             <Label htmlFor="avatar">Foto de perfil</Label>
             <Input
               id="avatar"
@@ -181,12 +180,16 @@ function ProfilePage() {
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
-                if (file.size > 5 * 1024 * 1024) {
-                  setNotice("A imagem deve ter no máximo 5 MB.");
+                try {
+                  validateProfileImageFile(file);
+                } catch (error) {
+                  setNotice(error instanceof Error ? error.message : "Escolha outra imagem.");
+                  event.target.value = "";
                   return;
                 }
                 const reader = new FileReader();
                 reader.onload = () => setAvatarPreview(String(reader.result));
+                reader.onerror = () => setNotice("Não conseguimos ler a imagem. Escolha outro arquivo.");
                 reader.readAsDataURL(file);
               }}
             />
