@@ -48,7 +48,9 @@ function publicConnection(connection: Record<string, unknown> | null): SafeConne
 export const getWhatsappStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => organizationSchema.parse(data))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { data: isMember } = await context.supabase.rpc("is_org_member", { _org: data.organizationId });
+    if (!isMember) throw new Error("Você não tem acesso a esta empresa.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: connection } = await supabaseAdmin
       .from("whatsapp_connections")
@@ -105,6 +107,10 @@ export const checkWhatsappConnection = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => organizationSchema.parse(data))
   .handler(async ({ data, context }) => {
+    const { data: isMember } = await context.supabase.rpc("is_org_member", { _org: data.organizationId });
+    if (!isMember) throw new Error("Você não tem acesso a esta empresa.");
+    const { requireActiveAccess } = await import("@/lib/access.server");
+    await requireActiveAccess(data.organizationId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: connection } = await supabaseAdmin
       .from("whatsapp_connections")
@@ -194,7 +200,9 @@ export const checkWhatsappConnection = createServerFn({ method: "POST" })
 export const disconnectWhatsapp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => organizationSchema.parse(data))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { data: isMember } = await context.supabase.rpc("is_org_member", { _org: data.organizationId });
+    if (!isMember) throw new Error("Você não tem acesso a esta empresa.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: connection } = await supabaseAdmin
       .from("whatsapp_connections")

@@ -1227,6 +1227,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      org_has_active_access: { Args: { _org: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "user"

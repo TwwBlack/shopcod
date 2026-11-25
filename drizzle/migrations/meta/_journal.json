@@ -71,6 +71,20 @@
       "when": 1791170516849,
       "tag": "0009_fix_notifications_dedupe_index",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795634277779,
+      "tag": "0010_migration",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795634304757,
+      "tag": "0011_migration",
+      "breakpoints": true
     }
   ]
 }
