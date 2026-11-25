@@ -23,17 +23,29 @@ function monthStart() {
 export async function getEntitlements(organizationId: string): Promise<Entitlements> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-  const { data: subscription } = await supabaseAdmin
-    .from("subscriptions")
-    .select("plan_code, plans(code, name, limits, capabilities)")
-    .eq("organization_id", organizationId)
-    .maybeSingle();
+  const { getActiveGrant } = await import("@/lib/access.server");
+  const grant = await getActiveGrant(organizationId);
+  const { data: subscription } = grant
+    ? await supabaseAdmin
+        .from("plans")
+        .select("code, name, limits, capabilities")
+        .eq("code", grant.plan_code)
+        .maybeSingle()
+        .then((r) => ({ data: r.data ? { plan_code: r.data.code, plans: r.data } : null }))
+    : await supabaseAdmin
+        .from("subscriptions")
+        .select("plan_code, plans(code, name, limits, capabilities)")
+        .eq("organization_id", organizationId)
+        .maybeSingle();
 
   const plan = subscription?.plans as
     | { code: string; name: string; limits: unknown; capabilities: unknown }
     | null;
 
-  const limits = (plan?.limits ?? {}) as Record<string, number>;
+  const limits = {
+    ...((plan?.limits ?? {}) as Record<string, number>),
+    ...((grant?.custom_limits ?? {}) as Record<string, number>),
+  };
   const capabilities = Array.isArray(plan?.capabilities) ? (plan?.capabilities as string[]) : [];
 
   const [agents, products, connections, members, automations, conversations] = await Promise.all([

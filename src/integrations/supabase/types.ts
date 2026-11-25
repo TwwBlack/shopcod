@@ -682,6 +682,66 @@ export type Database = {
         }
         Relationships: []
       }
+      plan_grants: {
+        Row: {
+          created_at: string
+          custom_limits: Json | null
+          ends_at: string
+          granted_by: string
+          id: string
+          organization_id: string
+          plan_code: string
+          reason: string
+          revoked_at: string | null
+          revoked_by: string | null
+          starts_at: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          custom_limits?: Json | null
+          ends_at: string
+          granted_by: string
+          id?: string
+          organization_id: string
+          plan_code: string
+          reason: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          starts_at?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          custom_limits?: Json | null
+          ends_at?: string
+          granted_by?: string
+          id?: string
+          organization_id?: string
+          plan_code?: string
+          reason?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          starts_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_grants_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_grants_plan_code_fkey"
+            columns: ["plan_code"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
       plans: {
         Row: {
           cakto_checkout_url_monthly: string | null

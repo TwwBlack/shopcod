@@ -12,6 +12,7 @@ export type AccessState =
   | "expired"
   | "suspended"
   | "blocked"
+  | "courtesy"
   | "none";
 
 export type AccessInfo = {
@@ -61,6 +62,10 @@ const COPY: Record<AccessState, { title: string; message: string }> = {
     title: "Sua conta está temporariamente bloqueada.",
     message: "Fale com o suporte para entender o motivo e liberar o acesso.",
   },
+  courtesy: {
+    title: "Acesso liberado pela equipe Vendra.",
+    message: "Sua empresa está com um acesso de cortesia. Não há cobrança neste período.",
+  },
   none: {
     title: "Escolha um plano para começar.",
     message: "Sua conta ainda não tem um plano ativo.",
@@ -108,6 +113,11 @@ export async function resolveOrganizationAccess(organizationId: string): Promise
   ]);
 
   if (org?.blocked_at) return build("blocked", false);
+
+  const grant = await getActiveGrant(organizationId);
+  if (grant) {
+    return build("courtesy", true, { planCode: grant.plan_code, currentPeriodEnd: grant.ends_at });
+  }
   if (!subscription) return build("none", false);
 
   const base = {
@@ -148,4 +158,21 @@ export async function requireActiveAccess(organizationId: string) {
   const access = await resolveOrganizationAccess(organizationId);
   if (!access.allowed) throw new Error(access.title);
   return access;
+}
+
+/** Current administrative courtesy grant, if any. Never a paid subscription. */
+export async function getActiveGrant(organizationId: string) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const now = new Date().toISOString();
+  const { data } = await supabaseAdmin
+    .from("plan_grants")
+    .select("id, plan_code, starts_at, ends_at, custom_limits, reason")
+    .eq("organization_id", organizationId)
+    .is("revoked_at", null)
+    .lte("starts_at", now)
+    .gt("ends_at", now)
+    .order("ends_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data;
 }

@@ -445,3 +445,109 @@ export const deleteAdminUser = createServerFn({ method: "POST" })
     if (error) throw new Error("Não conseguimos excluir o usuário.");
     return { ok: true };
   });
+
+// ============= Acesso de cortesia (separado da assinatura paga) =============
+
+export const listPlanGrants = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => z.object({ organizationId: z.string().uuid() }).parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+    const { data: grants } = await supabaseAdmin
+      .from("plan_grants")
+      .select("*")
+      .eq("organization_id", data.organizationId)
+      .order("created_at", { ascending: false });
+    const ids = [...new Set((grants ?? []).flatMap((g) => [g.granted_by, g.revoked_by]).filter(Boolean))] as string[];
+    const { data: people } = ids.length
+      ? await supabaseAdmin.from("profiles").select("id, full_name, email").in("id", ids)
+      : { data: [] };
+    const name = (id: string | null) => {
+      const p = (people ?? []).find((x) => x.id === id);
+      return p ? p.full_name || p.email : null;
+    };
+    return (grants ?? []).map((g) => ({ ...g, granted_by_name: name(g.granted_by), revoked_by_name: name(g.revoked_by) }));
+  });
+
+const grantSchema = z.object({
+  organizationId: z.string().uuid(),
+  grantId: z.string().uuid().optional(),
+  planCode: z.string().min(2).max(20),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  reason: z.string().trim().min(3).max(300),
+  customLimits: z.record(z.string(), z.number().int().min(0).max(1000000)).optional(),
+});
+
+/** Creates or edits a courtesy grant. Never touches the paid Cakto subscription. */
+export const savePlanGrant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => grantSchema.parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    if (new Date(data.endsAt) <= new Date(data.startsAt)) throw new Error("A data de término precisa ser depois do início.");
+    const supabaseAdmin: Admin = await adminClient();
+    const { data: plan } = await supabaseAdmin.from("plans").select("code").eq("code", data.planCode).maybeSingle();
+    if (!plan) throw new Error("Plano não encontrado.");
+    const row = {
+      organization_id: data.organizationId,
+      plan_code: data.planCode,
+      starts_at: data.startsAt,
+      ends_at: data.endsAt,
+      reason: data.reason,
+      custom_limits: data.customLimits && Object.keys(data.customLimits).length ? data.customLimits : null,
+      updated_at: new Date().toISOString(),
+    };
+    let before = null;
+    let id = data.grantId;
+    if (id) {
+      const { data: prev } = await supabaseAdmin.from("plan_grants").select("*").eq("id", id).eq("organization_id", data.organizationId).maybeSingle();
+      if (!prev) throw new Error("Acesso não encontrado.");
+      if (prev.revoked_at) throw new Error("Este acesso já foi encerrado.");
+      before = prev;
+      const { error } = await supabaseAdmin.from("plan_grants").update(row).eq("id", id);
+      if (error) throw new Error("Não conseguimos salvar o acesso.");
+    } else {
+      const { data: created, error } = await supabaseAdmin
+        .from("plan_grants").insert({ ...row, granted_by: context.userId }).select("id").single();
+      if (error || !created) throw new Error("Não conseguimos liberar o acesso.");
+      id = created.id;
+    }
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: data.organizationId,
+      actor_id: context.userId,
+      action: data.grantId ? "admin.grant_update" : "admin.grant_create",
+      entity: "plan_grant",
+      entity_id: id,
+      context: { before, after: row },
+    });
+    return { ok: true, id };
+  });
+
+export const revokePlanGrant = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) =>
+    z.object({ organizationId: z.string().uuid(), grantId: z.string().uuid(), reason: z.string().max(300).optional() }).parse(data))
+  .handler(async ({ data, context }) => {
+    await assertAdmin(context);
+    const supabaseAdmin: Admin = await adminClient();
+    const now = new Date().toISOString();
+    const { data: updated, error } = await supabaseAdmin
+      .from("plan_grants")
+      .update({ revoked_at: now, revoked_by: context.userId, updated_at: now })
+      .eq("id", data.grantId)
+      .eq("organization_id", data.organizationId)
+      .is("revoked_at", null)
+      .select("id");
+    if (error || !updated?.length) throw new Error("Não conseguimos encerrar este acesso.");
+    await supabaseAdmin.from("audit_logs").insert({
+      organization_id: data.organizationId,
+      actor_id: context.userId,
+      action: "admin.grant_revoke",
+      entity: "plan_grant",
+      entity_id: data.grantId,
+      context: { reason: data.reason ?? null },
+    });
+    return { ok: true };
+  });
