@@ -1037,9 +1037,49 @@ export type Database = {
           },
         ]
       }
+      support_ticket_messages: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          from_staff: boolean
+          id: string
+          is_internal: boolean
+          ticket_id: string
+        }
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          from_staff?: boolean
+          id?: string
+          is_internal?: boolean
+          ticket_id: string
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          from_staff?: boolean
+          id?: string
+          is_internal?: boolean
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       support_tickets: {
         Row: {
           admin_reply: string | null
+          attachment_path: string | null
+          category: string | null
           created_at: string
           id: string
           kind: string
@@ -1054,6 +1094,8 @@ export type Database = {
         }
         Insert: {
           admin_reply?: string | null
+          attachment_path?: string | null
+          category?: string | null
           created_at?: string
           id?: string
           kind: string
@@ -1068,6 +1110,8 @@ export type Database = {
         }
         Update: {
           admin_reply?: string | null
+          attachment_path?: string | null
+          category?: string | null
           created_at?: string
           id?: string
           kind?: string

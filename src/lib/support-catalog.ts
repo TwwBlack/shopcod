@@ -8,10 +8,11 @@ export const FEEDBACK_KINDS = [
 ] as const;
 
 export const TICKET_STATUSES = [
-  { value: "open", label: "Recebida" },
-  { value: "in_progress", label: "Em análise" },
-  { value: "resolved", label: "Resolvida" },
-  { value: "closed", label: "Encerrada" },
+  { value: "open", label: "Aberto" },
+  { value: "in_progress", label: "Em atendimento" },
+  { value: "waiting_customer", label: "Aguardando resposta do cliente" },
+  { value: "resolved", label: "Resolvido" },
+  { value: "closed", label: "Fechado" },
 ] as const;
 
 export function kindLabel(kind: string) {
@@ -19,4 +20,21 @@ export function kindLabel(kind: string) {
 }
 export function statusLabel(status: string) {
   return TICKET_STATUSES.find((s) => s.value === status)?.label ?? status;
+}
+
+export const SUPPORT_CATEGORIES = [
+  { value: "plan_expired", label: "Plano vencido" },
+  { value: "trial_ended", label: "Teste grátis terminou" },
+  { value: "payment_failed", label: "Pagamento não aprovado" },
+  { value: "subscription_canceled", label: "Assinatura cancelada" },
+  { value: "whatsapp", label: "WhatsApp desconectado" },
+  { value: "integration", label: "Erro em integração" },
+  { value: "ai_stopped", label: "Vendedor IA parou de responder" },
+  { value: "products", label: "Erro ao cadastrar produtos" },
+  { value: "usage", label: "Dificuldade para usar" },
+  { value: "billing", label: "Ajuda com cobrança" },
+  { value: "other", label: "Outro assunto" },
+] as const;
+export function categoryLabel(c: string | null | undefined) {
+  return SUPPORT_CATEGORIES.find((x) => x.value === c)?.label ?? null;
 }

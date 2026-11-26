@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PlanGrantsPanel } from "@/components/admin/plan-grants-panel";
 import { deleteAdminUser, getAdminUser, listAdminUsers, runAdminAction } from "@/lib/admin-panel.functions";
 import { formatDate, formatDateTime } from "@/lib/format";
 
@@ -468,6 +469,7 @@ function UserDetailDialog({ userId, onClose }: { userId: string | null; onClose:
                   </div>
                 </section>
               ) : null}
+              {org ? <PlanGrantsPanel organizationId={org.id} /> : null}
             </div>
           ) : null}
         </DialogContent>

@@ -11,17 +11,28 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FEEDBACK_KINDS, kindLabel, statusLabel } from "@/lib/support-catalog";
-import { createTicket, listMyTickets } from "@/lib/support.functions";
+import { TicketThread } from "@/components/app/ticket-thread";
+import { FEEDBACK_KINDS, SUPPORT_CATEGORIES, categoryLabel, kindLabel, statusLabel } from "@/lib/support-catalog";
+import { createTicket, customerTicketAction, getSupportContact, listMyTickets } from "@/lib/support.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/app/suporte")({
   head: () => ({ meta: [{ title: "Ajuda e sugestões — Vendra" }] }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    categoria: typeof search["categoria"] === "string" ? search["categoria"] : undefined,
+  }),
   component: SupportPage,
 });
 
 function SupportPage() {
   const queryClient = useQueryClient();
+  const { categoria } = Route.useSearch();
+  const fetchContact = useServerFn(getSupportContact);
+  const contact = useQuery({ queryKey: ["support-contact"], queryFn: () => fetchContact() });
+  const [category, setCategory] = useState<string>(
+    SUPPORT_CATEGORIES.some((c) => c.value === categoria) ? (categoria as string) : "usage",
+  );
+  const [file, setFile] = useState<File | null>(null);
   const fetchTickets = useServerFn(listMyTickets);
   const send = useServerFn(createTicket);
   const tickets = useQuery({ queryKey: ["my-tickets"], queryFn: () => fetchTickets() });
@@ -32,12 +43,24 @@ function SupportPage() {
   const [rating, setRating] = useState<number | null>(null);
 
   const submit = useMutation({
-    mutationFn: () => send({ data: { kind, subject, message, rating } }),
+    mutationFn: async () => {
+      let attachment: { mime: string; base64: string } | null = null;
+      if (file) {
+        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("O anexo precisa ser uma imagem PNG, JPG ou WEBP.");
+        if (file.size > 3 * 1024 * 1024) throw new Error("O anexo pode ter no máximo 3 MB.");
+        const buf = new Uint8Array(await file.arrayBuffer());
+        let bin = "";
+        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+        attachment = { mime: file.type, base64: btoa(bin) };
+      }
+      return send({ data: { kind, category: kind === "support" ? category : null, subject, message, rating, attachment } });
+    },
     onSuccess: () => {
       toast.success("Mensagem enviada! Nossa equipe vai analisar.");
       setSubject("");
       setMessage("");
       setRating(null);
+      setFile(null);
       void queryClient.invalidateQueries({ queryKey: ["my-tickets"] });
     },
     onError: (error) => {
@@ -61,6 +84,18 @@ function SupportPage() {
         title="Ajuda e sugestões"
         description="Peça ajuda, avalie o Vendra, faça uma reclamação, relate um erro ou sugira melhorias."
       />
+
+      {contact.data && (contact.data.email || contact.data.whatsapp) ? (
+        <section className="mb-4 rounded-xl border border-border bg-card p-4 text-sm">
+          <p className="font-medium">Outras formas de falar com a gente</p>
+          <p className="mt-1 text-muted-foreground">
+            {contact.data.email ? <>E-mail: <a className="text-primary underline" href={`mailto:${contact.data.email}`}>{contact.data.email}</a></> : null}
+            {contact.data.email && contact.data.whatsapp ? " · " : null}
+            {contact.data.whatsapp ? <>WhatsApp: <a className="text-primary underline" target="_blank" rel="noreferrer" href={`https://wa.me/${contact.data.whatsapp.replace(/\D/g, "")}`}>{contact.data.whatsapp}</a></> : null}
+            {contact.data.hours ? ` · ${contact.data.hours}` : null}
+          </p>
+        </section>
+      ) : null}
 
       <section className="rounded-xl border border-border bg-card p-5">
         <form
@@ -90,6 +125,22 @@ function SupportPage() {
               ))}
             </div>
           </div>
+
+          {kind === "support" ? (
+            <div>
+              <Label htmlFor="ticket-category">Categoria</Label>
+              <select
+                id="ticket-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+              >
+                {SUPPORT_CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
 
           {kind === "review" ? (
             <div>
@@ -127,6 +178,17 @@ function SupportPage() {
             />
             <p className="mt-1 text-xs text-muted-foreground">Mínimo de 10 caracteres.</p>
           </div>
+          <div>
+            <Label htmlFor="ticket-file">Print da tela (opcional)</Label>
+            <Input
+              id="ticket-file"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="mt-1.5"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">PNG, JPG ou WEBP, até 3 MB.</p>
+          </div>
           <Button type="submit" disabled={!canSend || submit.isPending}>
             {submit.isPending ? "Enviando…" : "Enviar"}
           </Button>
@@ -143,27 +205,70 @@ function SupportPage() {
       ) : (
         <ul className="space-y-3">
           {tickets.data.map((t) => (
-            <li key={t.id} className="rounded-xl border border-border bg-card p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{kindLabel(t.kind)}</Badge>
-                <Badge variant={t.status === "resolved" ? "default" : "outline"}>{statusLabel(t.status)}</Badge>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {new Date(t.created_at).toLocaleString("pt-BR")}
-                </span>
-              </div>
-              <p className="mt-2 font-medium">{t.subject}</p>
-              {t.rating ? <div className="mt-1"><StarRating value={t.rating} size="sm" /></div> : null}
-              <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{t.message}</p>
-              {t.admin_reply ? (
-                <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
-                  <p className="text-xs font-medium text-primary">Resposta da equipe Vendra</p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm">{t.admin_reply}</p>
-                </div>
-              ) : null}
-            </li>
+            <MyTicket key={t.id} ticket={t} />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+type MyTicketRow = Awaited<ReturnType<typeof listMyTickets>>[number];
+
+function MyTicket({ ticket: t }: { ticket: MyTicketRow }) {
+  const queryClient = useQueryClient();
+  const act = useServerFn(customerTicketAction);
+  const [open, setOpen] = useState(false);
+  const [reply, setReply] = useState("");
+  const action = useMutation({
+    mutationFn: (resolve: boolean) => act({ data: { id: t.id, reply: resolve ? undefined : reply.trim(), resolve } }),
+    onSuccess: (_d, resolve) => {
+      toast.success(resolve ? "Chamado marcado como resolvido." : "Resposta enviada.");
+      setReply("");
+      void queryClient.invalidateQueries({ queryKey: ["my-tickets"] });
+      void queryClient.invalidateQueries({ queryKey: ["ticket-thread", t.id] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const finished = t.status === "resolved" || t.status === "closed";
+  return (
+    <li className="rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="secondary">{kindLabel(t.kind)}</Badge>
+        {categoryLabel(t.category) ? <Badge variant="outline">{categoryLabel(t.category)}</Badge> : null}
+        <Badge variant={t.status === "waiting_customer" ? "destructive" : t.status === "resolved" ? "default" : "outline"}>
+          {statusLabel(t.status)}
+        </Badge>
+        <span className="ml-auto text-xs text-muted-foreground">{new Date(t.created_at).toLocaleString("pt-BR")}</span>
+      </div>
+      <p className="mt-2 font-medium">{t.subject}</p>
+      {t.rating ? <div className="mt-1"><StarRating value={t.rating} size="sm" /></div> : null}
+      <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{t.message}</p>
+      <Button variant="link" size="sm" className="px-0" onClick={() => setOpen(!open)}>
+        {open ? "Esconder conversa" : "Ver conversa e responder"}
+      </Button>
+      {open ? (
+        <>
+          <TicketThread ticketId={t.id} />
+          {t.status !== "closed" ? (
+            <div className="mt-3 space-y-2">
+              <Textarea value={reply} maxLength={4000} onChange={(e) => setReply(e.target.value)} placeholder="Escreva uma resposta para a equipe" />
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" disabled={reply.trim().length < 2 || action.isPending} onClick={() => action.mutate(false)}>
+                  Enviar resposta
+                </Button>
+                {!finished ? (
+                  <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate(true)}>
+                    Marcar como resolvido
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">Chamado fechado.</p>
+          )}
+        </>
+      ) : null}
+    </li>
   );
 }
