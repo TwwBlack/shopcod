@@ -17,6 +17,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/app/configuracoes")({
+  head: () => ({ meta: [
+    { title: "Configurações da empresa — Vendra" },
+    { name: "description", content: "Gerencie os dados da sua empresa e a conexão com o WhatsApp na Vendra." },
+    { property: "og:title", content: "Configurações da empresa — Vendra" },
+    { property: "og:description", content: "Gerencie os dados da sua empresa e a conexão com o WhatsApp na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: SettingsPage,
 });
 

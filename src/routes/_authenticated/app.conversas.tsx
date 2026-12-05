@@ -23,6 +23,14 @@ import {
 } from "@/lib/conversations.functions";
 
 export const Route = createFileRoute("/_authenticated/app/conversas")({
+  head: () => ({ meta: [
+    { title: "Conversas — Vendra" },
+    { name: "description", content: "Acompanhe as conversas e atendimentos da sua empresa na Vendra." },
+    { property: "og:title", content: "Conversas — Vendra" },
+    { property: "og:description", content: "Acompanhe as conversas e atendimentos da sua empresa na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ConversationsPage,
 });
 

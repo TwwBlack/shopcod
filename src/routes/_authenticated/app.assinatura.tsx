@@ -11,6 +11,14 @@ import { formatBRL, formatDate } from "@/lib/format";
 import { LIMIT_ORDER, limitLine } from "@/lib/plan-catalog";
 
 export const Route = createFileRoute("/_authenticated/app/assinatura")({
+  head: () => ({ meta: [
+    { title: "Minha assinatura — Vendra" },
+    { name: "description", content: "Confira seu plano, prazo de acesso e histórico de cobrança na Vendra." },
+    { property: "og:title", content: "Minha assinatura — Vendra" },
+    { property: "og:description", content: "Confira seu plano, prazo de acesso e histórico de cobrança na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: SubscriptionPage,
 });
 

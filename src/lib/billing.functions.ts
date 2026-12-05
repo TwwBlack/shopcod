@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { effectiveSubscriptionStatus } from "./subscription-state";
 
 export type BillingProviderStatus = {
   configured: boolean;
@@ -33,7 +34,7 @@ export const getSubscription = createServerFn({ method: "GET" })
     const missing = caktoMissingCredentials();
 
     return {
-      subscription: subscription.data,
+      subscription: subscription.data ? { ...subscription.data, status: effectiveSubscriptionStatus(subscription.data) } : null,
       plans: plans.data ?? [],
       events: events.data ?? [],
       provider: {

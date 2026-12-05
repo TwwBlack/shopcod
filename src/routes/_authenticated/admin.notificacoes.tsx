@@ -3,7 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { NotificationPreferences } from "@/components/app/notification-preferences";
 
 export const Route = createFileRoute("/_authenticated/admin/notificacoes")({
-  head: () => ({ meta: [{ title: "Notificações — Administração Vendra" }] }),
+  head: () => ({ meta: [
+    { title: "Notificações — Administração Vendra" },
+    { name: "description", content: "Gerencie seus avisos sobre os eventos da plataforma Vendra." },
+    { property: "og:title", content: "Notificações — Administração Vendra" },
+    { property: "og:description", content: "Gerencie seus avisos sobre os eventos da plataforma Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AdminNotificationsPage,
 });
 

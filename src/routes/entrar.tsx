@@ -17,6 +17,8 @@ import { trackEvent } from "@/lib/analytics";
 export const Route = createFileRoute("/entrar")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Entrar — Vendra" },
       { name: "description", content: "Acesse sua conta Vendra e acompanhe seus atendimentos." },
       { property: "og:title", content: "Entrar — Vendra" },

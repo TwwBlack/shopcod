@@ -7,8 +7,17 @@ import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
 import { listAdminSubscriptions } from "@/lib/admin-panel.functions";
 import { formatDate } from "@/lib/format";
+import { subscriptionStatusLabels } from "@/lib/subscription-state";
 
 export const Route = createFileRoute("/_authenticated/admin/assinaturas")({
+  head: () => ({ meta: [
+    { title: "Assinaturas — Administração Vendra" },
+    { name: "description", content: "Confira os planos, prazos e a situação das assinaturas das empresas na Vendra." },
+    { property: "og:title", content: "Assinaturas — Administração Vendra" },
+    { property: "og:description", content: "Confira os planos, prazos e a situação das assinaturas das empresas na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AdminSubscriptions,
 });
 
@@ -30,6 +39,7 @@ function AdminSubscriptions() {
   const subs = useQuery({
     queryKey: ["admin-subscriptions", status],
     retry: false,
+    refetchInterval: 30_000,
     queryFn: () => fetchSubs({ data: { status: status || undefined } }),
   });
 
@@ -66,7 +76,7 @@ function AdminSubscriptions() {
                   <th className="px-3 py-2">Plano</th>
                   <th className="px-3 py-2">Situação</th>
                   <th className="px-3 py-2">Teste até</th>
-                  <th className="px-3 py-2">Próxima cobrança</th>
+                  <th className="px-3 py-2">Período pago até</th>
                   <th className="px-3 py-2">Identificador na Cakto</th>
                 </tr>
               </thead>
@@ -78,7 +88,7 @@ function AdminSubscriptions() {
                       {sub.plan_code}
                       {sub.billing_period ? ` · ${sub.billing_period === "year" ? "anual" : "mensal"}` : ""}
                     </td>
-                    <td className="px-3 py-2 text-muted-foreground">{sub.status}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{subscriptionStatusLabels[sub.status]}</td>
                     <td className="px-3 py-2 text-muted-foreground">
                       {sub.trial_ends_at ? formatDate(sub.trial_ends_at) : "—"}
                     </td>

@@ -14,7 +14,14 @@ import { listAdminTickets, updateTicket } from "@/lib/support.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/suporte")({
-  head: () => ({ meta: [{ title: "Suporte e feedback — Administração Vendra" }] }),
+  head: () => ({ meta: [
+    { title: "Suporte e feedback — Administração Vendra" },
+    { name: "description", content: "Acompanhe os pedidos de ajuda e mensagens enviados pelos clientes da Vendra." },
+    { property: "og:title", content: "Suporte e feedback — Administração Vendra" },
+    { property: "og:description", content: "Acompanhe os pedidos de ajuda e mensagens enviados pelos clientes da Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   validateSearch: (search: Record<string, unknown>) => ({
     ticket: typeof search['ticket'] === "string" ? search['ticket'] : undefined,
   }),

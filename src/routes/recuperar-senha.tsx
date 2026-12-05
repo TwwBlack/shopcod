@@ -11,6 +11,8 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/recuperar-senha")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Recuperar senha — Vendra" },
       { name: "description", content: "Receba um link para criar uma nova senha da sua conta Vendra." },
       { property: "og:title", content: "Recuperar senha — Vendra" },

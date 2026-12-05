@@ -29,6 +29,14 @@ import { toast } from "sonner";
 import { uploadMedia } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/_authenticated/app/leads")({
+  head: () => ({ meta: [
+    { title: "Leads — Vendra" },
+    { name: "description", content: "Organize os contatos e oportunidades de venda da sua empresa na Vendra." },
+    { property: "og:title", content: "Leads — Vendra" },
+    { property: "og:description", content: "Organize os contatos e oportunidades de venda da sua empresa na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: LeadsPage,
 });
 

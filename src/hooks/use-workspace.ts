@@ -11,6 +11,7 @@ export function useWorkspace() {
     queryKey: workspaceKey,
     queryFn: () => fetchWorkspace({ data: undefined as never }),
     staleTime: 30_000,
+    refetchInterval: 30_000,
   });
 }
 

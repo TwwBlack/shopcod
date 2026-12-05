@@ -9,6 +9,8 @@ export const Route = createFileRoute("/auth/callback")({
   ssr: false,
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Entrando — Vendra" },
       { name: "description", content: "Finalizando seu acesso à conta Vendra." },
       { property: "og:title", content: "Entrando — Vendra" },

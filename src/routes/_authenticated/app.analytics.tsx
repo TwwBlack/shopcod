@@ -11,6 +11,14 @@ import { useWorkspace } from "@/hooks/use-workspace";
 import { getAnalytics } from "@/lib/analytics.functions";
 
 export const Route = createFileRoute("/_authenticated/app/analytics")({
+  head: () => ({ meta: [
+    { title: "Resultados — Vendra" },
+    { name: "description", content: "Acompanhe os resultados dos atendimentos e vendas da sua empresa na Vendra." },
+    { property: "og:title", content: "Resultados — Vendra" },
+    { property: "og:description", content: "Acompanhe os resultados dos atendimentos e vendas da sua empresa na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AnalyticsPage,
 });
 

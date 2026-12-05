@@ -8,6 +8,14 @@ import { useWorkspace } from "@/hooks/use-workspace";
 import { getWhatsappStatus } from "@/lib/whatsapp.functions";
 
 export const Route = createFileRoute("/_authenticated/app/automacoes")({
+  head: () => ({ meta: [
+    { title: "Automações — Vendra" },
+    { name: "description", content: "Gerencie as mensagens e acompanhamentos automáticos da sua empresa." },
+    { property: "og:title", content: "Automações — Vendra" },
+    { property: "og:description", content: "Gerencie as mensagens e acompanhamentos automáticos da sua empresa." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AutomationsPage,
 });
 

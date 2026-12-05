@@ -10,6 +10,14 @@ import { useWorkspace } from "@/hooks/use-workspace";
 import { formatDate } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/app/")({
+  head: () => ({ meta: [
+    { title: "Painel da empresa — Vendra" },
+    { name: "description", content: "Acompanhe o atendimento, os clientes e a situação da sua empresa na Vendra." },
+    { property: "og:title", content: "Painel da empresa — Vendra" },
+    { property: "og:description", content: "Acompanhe o atendimento, os clientes e a situação da sua empresa na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: DashboardPage,
 });
 

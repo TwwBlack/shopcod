@@ -19,6 +19,14 @@ import { getAdminMetrics } from "@/lib/admin-panel.functions";
 import { formatBRL } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
+  head: () => ({ meta: [
+    { title: "Visão geral — Administração Vendra" },
+    { name: "description", content: "Acompanhe contas, testes e assinaturas da plataforma Vendra." },
+    { property: "og:title", content: "Visão geral — Administração Vendra" },
+    { property: "og:description", content: "Acompanhe contas, testes e assinaturas da plataforma Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AdminOverview,
 });
 

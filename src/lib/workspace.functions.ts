@@ -127,7 +127,10 @@ export const getWorkspace = createServerFn({ method: "GET" })
       business: business.data,
       agent,
       agents: agents.data ?? [],
-      subscription: subscription.data,
+      subscription: subscription.data ? {
+        ...subscription.data,
+        status: (await import("@/lib/subscription-state")).effectiveSubscriptionStatus(subscription.data),
+      } : null,
       counts: {
         products: products.count ?? 0,
         leads: leads.count ?? 0,

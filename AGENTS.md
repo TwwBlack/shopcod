@@ -10,3 +10,4 @@
 <!-- LOVABLE:END -->
 
 - Profile photos use owner-checked upload paths and five-minute signed Storage links issued only to the owner or a verified platform administrator; the public media route rejects profile paths to prevent unauthenticated access.
+- Subscription reads use the shared deadline evaluator before filtering or reporting metrics; database write policies enforce the same exclusive end timestamp so stale stored statuses cannot extend access. Courtesy grants remain independent of paid subscription status.

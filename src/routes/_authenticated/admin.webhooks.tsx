@@ -11,6 +11,14 @@ import { formatDateTime } from "@/lib/format";
 import { brand } from "@/config/brand";
 
 export const Route = createFileRoute("/_authenticated/admin/webhooks")({
+  head: () => ({ meta: [
+    { title: "Eventos de pagamento — Administração Vendra" },
+    { name: "description", content: "Confira as confirmações e ocorrências de pagamentos recebidas pela Vendra." },
+    { property: "og:title", content: "Eventos de pagamento — Administração Vendra" },
+    { property: "og:description", content: "Confira as confirmações e ocorrências de pagamentos recebidas pela Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AdminWebhooks,
 });
 

@@ -5,6 +5,8 @@ import { LegalPage } from "@/components/marketing/legal-page";
 export const Route = createFileRoute("/cookies")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Política de cookies — Vendra" },
       {
         name: "description",

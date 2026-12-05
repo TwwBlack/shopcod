@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { effectiveSubscriptionStatus, subscriptionStatusFilter } from "./subscription-state";
 
 /**
  * Admin panel data. Every function re-checks the admin role server-side with the
@@ -33,7 +34,7 @@ export const getAdminMetrics = createServerFn({ method: "GET" })
       supabaseAdmin.from("profiles").select("id, created_at"),
       supabaseAdmin
         .from("subscriptions")
-        .select("organization_id, plan_code, status, trial_ends_at, created_at, updated_at"),
+        .select("organization_id, plan_code, status, trial_ends_at, current_period_end, created_at, updated_at"),
       supabaseAdmin.from("organizations").select("id, blocked_at, created_at"),
       supabaseAdmin.from("plans").select("code, name, price_month_cents"),
       supabaseAdmin
@@ -43,18 +44,13 @@ export const getAdminMetrics = createServerFn({ method: "GET" })
         .limit(200),
     ]);
 
-    const subscriptions = subs.data ?? [];
+    const checkedAt = Date.now();
+    const subscriptions = (subs.data ?? []).map((sub) => ({ ...sub, status: effectiveSubscriptionStatus(sub, checkedAt) }));
     const organizations = orgs.data ?? [];
     const priceByCode = new Map((plans.data ?? []).map((p) => [p.code, p.price_month_cents]));
 
-    const trialing = subscriptions.filter(
-      (s) => s.status === "trial" && (!s.trial_ends_at || new Date(s.trial_ends_at) > new Date()),
-    ).length;
-    const expired = subscriptions.filter(
-      (s) =>
-        s.status === "expired" ||
-        (s.status === "trial" && s.trial_ends_at && new Date(s.trial_ends_at) <= new Date()),
-    ).length;
+    const trialing = subscriptions.filter((s) => s.status === "trial").length;
+    const expired = subscriptions.filter((s) => s.status === "expired").length;
     const active = subscriptions.filter((s) => ACTIVE.has(s.status)).length;
     const canceled = subscriptions.filter((s) => s.status === "canceled").length;
     const blocked = organizations.filter((o) => o.blocked_at).length;
@@ -113,7 +109,7 @@ export const getAdminMetrics = createServerFn({ method: "GET" })
 
 const usersSchema = z.object({
   search: z.string().max(120).optional(),
-  status: z.string().max(30).optional(),
+  status: z.enum(["", "trial", "active", "expired", "canceled", "blocked", "payment_pending", "past_due", "suspended"]).optional(),
   page: z.number().int().min(1).max(500).default(1),
   pageSize: z.number().int().min(5).max(100).default(20),
 });
@@ -133,6 +129,20 @@ export const listAdminUsers = createServerFn({ method: "GET" })
     const search = data.search?.trim();
     if (search) {
       query = query.or(`full_name.ilike.%${search}%,email.ilike.%${search}%`);
+    }
+
+    if (data.status) {
+      const eligible = data.status === "blocked"
+        ? await supabaseAdmin.from("organizations").select("id").not("blocked_at", "is", null)
+        : await supabaseAdmin.from("subscriptions").select("organization_id").or(subscriptionStatusFilter(data.status, new Date().toISOString()));
+      if (eligible.error) throw new Error("Não conseguimos filtrar as contas.");
+      const eligibleOrgIds = (eligible.data ?? []).map((row) => "id" in row ? row.id : row.organization_id);
+      if (!eligibleOrgIds.length) return { rows: [], total: 0, page: data.page, pageSize: data.pageSize };
+      const eligibleMembers = await supabaseAdmin.from("organization_members").select("user_id").in("organization_id", eligibleOrgIds);
+      if (eligibleMembers.error) throw new Error("Não conseguimos filtrar as contas.");
+      const eligibleUserIds = [...new Set((eligibleMembers.data ?? []).map((row) => row.user_id))];
+      if (!eligibleUserIds.length) return { rows: [], total: 0, page: data.page, pageSize: data.pageSize };
+      query = query.in("id", eligibleUserIds);
     }
 
     const from = (data.page - 1) * data.pageSize;
@@ -179,19 +189,13 @@ export const listAdminUsers = createServerFn({ method: "GET" })
         organizationName: org?.name ?? null,
         blocked: Boolean(org?.blocked_at),
         plan: subscription?.plan_code ?? null,
-        status: subscription?.status ?? null,
+        status: subscription ? effectiveSubscriptionStatus(subscription) : null,
         trialStartedAt: subscription?.trial_started_at ?? null,
         trialEndsAt: subscription?.trial_ends_at ?? null,
       };
     }));
 
-    const filtered = data.status
-      ? rows.filter((row) =>
-          data.status === "blocked" ? row.blocked : row.status === data.status,
-        )
-      : rows;
-
-    return { rows: filtered, total: count ?? rows.length, page: data.page, pageSize: data.pageSize };
+    return { rows, total: count ?? rows.length, page: data.page, pageSize: data.pageSize };
   });
 
 export const getAdminUser = createServerFn({ method: "GET" })
@@ -243,7 +247,7 @@ export const getAdminUser = createServerFn({ method: "GET" })
       } | null,
       memberRole: membership?.role ?? null,
       roles: (roles.data ?? []).map((r) => r.role),
-      subscription: subscription.data,
+      subscription: subscription.data ? { ...subscription.data, status: effectiveSubscriptionStatus(subscription.data) } : null,
       events: events.data ?? [],
     };
   });
@@ -329,7 +333,7 @@ export const runAdminAction = createServerFn({ method: "POST" })
 export const listAdminSubscriptions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
-    z.object({ status: z.string().max(30).optional() }).parse(data ?? {}),
+    z.object({ status: z.enum(["", "trial", "active", "expired", "canceled", "payment_pending", "past_due", "suspended"]).optional() }).parse(data ?? {}),
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
@@ -342,11 +346,12 @@ export const listAdminSubscriptions = createServerFn({ method: "GET" })
       )
       .order("updated_at", { ascending: false })
       .limit(200);
-    if (data.status) query = query.eq("status", data.status as never);
+    if (data.status) query = query.or(subscriptionStatusFilter(data.status, new Date().toISOString()));
 
     const { data: rows } = await query;
     return (rows ?? []).map((row) => ({
       ...row,
+      status: effectiveSubscriptionStatus(row),
       organizationName: (row.organizations as { name?: string } | null)?.name ?? "—",
     }));
   });

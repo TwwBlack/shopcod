@@ -5,6 +5,8 @@ import { LegalPage } from "@/components/marketing/legal-page";
 export const Route = createFileRoute("/lgpd")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "LGPD — Vendra" },
       {
         name: "description",

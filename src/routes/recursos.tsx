@@ -18,6 +18,8 @@ import { Button } from "@/components/ui/button";
 export const Route = createFileRoute("/recursos")({
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Recursos do Vendra — atendimento e vendas no WhatsApp" },
       {
         name: "description",

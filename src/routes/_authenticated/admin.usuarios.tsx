@@ -73,7 +73,7 @@ function AdminUsers() {
   const users = useQuery({
     queryKey: ["admin-users", term, status, page],
     retry: false,
-    refetchInterval: 240_000,
+    refetchInterval: 30_000,
     queryFn: () =>
       fetchUsers({
         data: { search: term || undefined, status: status || undefined, page, pageSize: 20 },

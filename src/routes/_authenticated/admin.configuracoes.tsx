@@ -11,6 +11,14 @@ import { getIntegrationReport } from "@/lib/integrations.functions";
 import { formatBRL } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/admin/configuracoes")({
+  head: () => ({ meta: [
+    { title: "Configurações — Administração Vendra" },
+    { name: "description", content: "Gerencie planos, pagamentos e configurações da plataforma Vendra." },
+    { property: "og:title", content: "Configurações — Administração Vendra" },
+    { property: "og:description", content: "Gerencie planos, pagamentos e configurações da plataforma Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AdminSettings,
 });
 

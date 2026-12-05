@@ -33,6 +33,14 @@ import { limitLine } from "@/lib/plan-catalog";
 import { uploadMedia } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/_authenticated/app/vendedor")({
+  head: () => ({ meta: [
+    { title: "Meu vendedor de IA — Vendra" },
+    { name: "description", content: "Gerencie as informações e o atendimento do vendedor de IA da sua empresa." },
+    { property: "og:title", content: "Meu vendedor de IA — Vendra" },
+    { property: "og:description", content: "Gerencie as informações e o atendimento do vendedor de IA da sua empresa." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: AgentPage,
 });
 

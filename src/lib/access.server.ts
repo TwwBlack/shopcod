@@ -2,6 +2,7 @@
  * Server-side source of truth for "can this organization use the product right now".
  * The browser never decides access: every gate reads this module.
  */
+import { effectiveSubscriptionStatus } from "./subscription-state";
 
 export type AccessState =
   | "trialing"
@@ -50,7 +51,7 @@ const COPY: Record<AccessState, { title: string; message: string }> = {
     message: "Escolha um plano para voltar a usar o Vendra. Seus dados continuam salvos.",
   },
   expired: {
-    title: "Seu período gratuito de 7 dias terminou.",
+    title: "O período de acesso do seu plano terminou.",
     message:
       "Escolha um plano para continuar usando o Seu Vendedor de IA. Nada foi apagado: seus produtos, conversas e configurações continuam aqui.",
   },
@@ -91,13 +92,12 @@ function build(
 }
 
 /**
- * Reads the real subscription row, expires stale trials in the database and
- * returns the resulting access state.
+ * Reads current deadlines without mutating billing records or depending on a customer visit.
  */
 export async function resolveOrganizationAccess(organizationId: string): Promise<AccessInfo> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-  const [{ data: org }, { data: subscription }] = await Promise.all([
+  const [orgResult, subscriptionResult] = await Promise.all([
     supabaseAdmin
       .from("organizations")
       .select("id, blocked_at, blocked_reason")
@@ -111,6 +111,11 @@ export async function resolveOrganizationAccess(organizationId: string): Promise
       .eq("organization_id", organizationId)
       .maybeSingle(),
   ]);
+
+  if (orgResult.error || subscriptionResult.error) throw new Error("Não conseguimos verificar o acesso da empresa.");
+  const org = orgResult.data;
+  const subscription = subscriptionResult.data;
+  if (!org) return build("none", false);
 
   if (org?.blocked_at) return build("blocked", false);
 
@@ -126,30 +131,22 @@ export async function resolveOrganizationAccess(organizationId: string): Promise
     trialEndsAt: subscription.trial_ends_at,
   };
 
-  if (subscription.status === "trial") {
+  const status = effectiveSubscriptionStatus(subscription);
+  if (status === "trial") {
     const endsAt = subscription.trial_ends_at;
     if (!endsAt) return build("trialing", true, base);
-    if (new Date(endsAt).getTime() <= Date.now()) {
-      // Enforced in the database, so it survives logout, refresh and device changes.
-      await supabaseAdmin
-        .from("subscriptions")
-        .update({ status: "expired", updated_at: new Date().toISOString() })
-        .eq("organization_id", organizationId)
-        .eq("status", "trial");
-      return build("expired", false, base);
-    }
     return build("trialing", true, { ...base, trialDaysLeft: Math.max(0, daysBetween(endsAt)) });
   }
 
-  if (subscription.status === "active") return build("active", true, base);
-  if (subscription.status === "payment_pending") return build("payment_pending", true, base);
-  if (subscription.status === "canceled") {
+  if (status === "active") return build("active", true, base);
+  if (status === "payment_pending") return build("payment_pending", true, base);
+  if (status === "canceled") {
     const until = subscription.current_period_end;
     const stillPaid = Boolean(until && new Date(until).getTime() > Date.now());
     return build("canceled", stillPaid, base);
   }
-  if (subscription.status === "past_due") return build("past_due", false, base);
-  if (subscription.status === "suspended") return build("suspended", false, base);
+  if (status === "past_due") return build("past_due", false, base);
+  if (status === "suspended") return build("suspended", false, base);
   return build("expired", false, base);
 }
 

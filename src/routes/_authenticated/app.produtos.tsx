@@ -33,6 +33,14 @@ import {
 } from "@/lib/products.functions";
 
 export const Route = createFileRoute("/_authenticated/app/produtos")({
+  head: () => ({ meta: [
+    { title: "Produtos — Vendra" },
+    { name: "description", content: "Gerencie o catálogo e os preços reais dos produtos da sua empresa." },
+    { property: "og:title", content: "Produtos — Vendra" },
+    { property: "og:description", content: "Gerencie o catálogo e os preços reais dos produtos da sua empresa." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: ProductsPage,
 });
 

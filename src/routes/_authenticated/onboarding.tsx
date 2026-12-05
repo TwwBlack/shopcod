@@ -20,6 +20,14 @@ import { useRefreshWorkspace, useWorkspace } from "@/hooks/use-workspace";
 import { bootstrapOrganization } from "@/lib/workspace.functions";
 
 export const Route = createFileRoute("/_authenticated/onboarding")({
+  head: () => ({ meta: [
+    { title: "Configure sua empresa — Vendra" },
+    { name: "description", content: "Cadastre sua empresa e prepare seu vendedor de IA na Vendra." },
+    { property: "og:title", content: "Configure sua empresa — Vendra" },
+    { property: "og:description", content: "Cadastre sua empresa e prepare seu vendedor de IA na Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   component: OnboardingPage,
 });
 

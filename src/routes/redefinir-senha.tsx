@@ -16,6 +16,8 @@ export const Route = createFileRoute("/redefinir-senha")({
   ssr: false,
   head: () => ({
     meta: [
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { title: "Criar nova senha — Vendra" },
       { name: "description", content: "Defina uma nova senha para sua conta Vendra." },
       { property: "og:title", content: "Criar nova senha — Vendra" },

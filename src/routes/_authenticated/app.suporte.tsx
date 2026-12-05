@@ -17,7 +17,14 @@ import { createTicket, customerTicketAction, getSupportContact, listMyTickets } 
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/app/suporte")({
-  head: () => ({ meta: [{ title: "Ajuda e sugestões — Vendra" }] }),
+  head: () => ({ meta: [
+    { title: "Ajuda e sugestões — Vendra" },
+    { name: "description", content: "Acompanhe seus chamados e envie dúvidas, avaliações ou sugestões à equipe Vendra." },
+    { property: "og:title", content: "Ajuda e sugestões — Vendra" },
+    { property: "og:description", content: "Acompanhe seus chamados e envie dúvidas, avaliações ou sugestões à equipe Vendra." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
   validateSearch: (search: Record<string, unknown>) => ({
     categoria: typeof search["categoria"] === "string" ? search["categoria"] : undefined,
   }),

@@ -72,6 +72,8 @@ function getEvolutionIncomingMessage(payload: EvolutionWebhookPayload): Incoming
 }
 
 export async function sendWhatsAppText(organizationId: string, to: string, text: string) {
+  const { requireActiveAccess } = await import("@/lib/access.server");
+  await requireActiveAccess(organizationId);
   const { data: connection } = await supabaseAdmin
     .from("whatsapp_connections")
     .select("provider, provider_instance_name")
@@ -168,6 +170,9 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
   if (!connection?.organization_id)
     throw new Error("A instância Evolution não está vinculada a uma organização.");
 
+  const { resolveOrganizationAccess } = await import("@/lib/access.server");
+  if (!(await resolveOrganizationAccess(connection.organization_id)).allowed) return { processed: 0 };
+
   let processed = 0;
   for (const message of messages) {
     const { data: lead } = await supabaseAdmin
@@ -255,6 +260,7 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
       .eq("id", conversation.id);
 
     if (conversation.mode === "ai") {
+      if (!(await resolveOrganizationAccess(connection.organization_id)).allowed) continue;
       const reply = await generateConversationReply(connection.organization_id, conversation.id);
       await sendWhatsAppText(connection.organization_id, message.from, reply);
     }
