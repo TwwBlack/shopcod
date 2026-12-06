@@ -1,4 +1,5 @@
 import { defaultEnabled, type NotificationChannel } from "@/lib/notification-events";
+import { supportNotificationLink } from "@/lib/support-notification";
 
 /**
  * Server-only notification dispatcher. Every recipient is resolved here, on the
@@ -51,7 +52,7 @@ async function deliverInApp(
     type: payload.type,
     title: payload.title,
     message: payload.message ?? null,
-    link: payload.link ?? null,
+    link: (scope === "client" ? supportNotificationLink(payload.type) : null) ?? payload.link ?? null,
     related_entity_type: payload.entityType ?? null,
     related_entity_id: payload.entityId ?? null,
     metadata: (payload.metadata ?? {}) as never,

@@ -11,3 +11,5 @@
 
 - Profile photos use owner-checked upload paths and five-minute signed Storage links issued only to the owner or a verified platform administrator; the public media route rejects profile paths to prevent unauthenticated access.
 - Subscription reads use the shared deadline evaluator before filtering or reporting metrics; database write policies enforce the same exclusive end timestamp so stale stored statuses cannot extend access. Courtesy grants remain independent of paid subscription status.
+- Support attachments reuse image-signature validation, remain private, and are signed only after ticket-owner or platform-admin authorization; internal messages are filtered server-side so customers never receive staff notes.
+- Client problem notifications resolve support categories in a shared client-safe mapping; payment confirmations retain their billing destination to keep support independent of payment verification.

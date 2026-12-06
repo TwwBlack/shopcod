@@ -24,6 +24,9 @@ export function AccessBlocked({ access }: { access: AccessSummary }) {
         <Button asChild variant="outline">
           <Link to="/app/configuracoes">Minha conta</Link>
         </Button>
+        <Button asChild variant="outline">
+          <Link to="/app/suporte" search={{ categoria: access.state === "expired" ? (access.trialEndsAt ? "trial_ended" : "plan_expired") : access.state === "canceled" ? "subscription_canceled" : "billing" }}>Falar com o suporte</Link>
+        </Button>
       </div>
       <p className="mt-5 text-xs text-muted-foreground">
         Seus produtos, conversas e configurações continuam salvos na sua conta.

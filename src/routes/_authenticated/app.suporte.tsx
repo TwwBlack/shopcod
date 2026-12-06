@@ -228,7 +228,7 @@ function MyTicket({ ticket: t }: { ticket: MyTicketRow }) {
   const [open, setOpen] = useState(false);
   const [reply, setReply] = useState("");
   const action = useMutation({
-    mutationFn: (resolve: boolean) => act({ data: { id: t.id, reply: resolve ? undefined : reply.trim(), resolve } }),
+    mutationFn: (resolve: boolean) => act({ data: { id: t.id, ...(!resolve ? { reply: reply.trim() } : {}), resolve } }),
     onSuccess: (_d, resolve) => {
       toast.success(resolve ? "Chamado marcado como resolvido." : "Resposta enviada.");
       setReply("");

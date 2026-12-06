@@ -7,6 +7,13 @@
 
 # Correção de assinaturas vencidas
 
-- [ ] Unificar vencimento no acesso, nas listagens e nas métricas administrativas.
-- [ ] Bloquear ciclos pagos vencidos nas regras do banco e atualizar registros antigos.
+- [x] Unificar vencimento no acesso, nas listagens e nas métricas administrativas.
+- [x] Bloquear ciclos pagos vencidos nas regras do banco e atualizar registros antigos.
 - [ ] Testar datas-limite, cortesia e conta vencida no aplicativo.
+
+# Conclusão das pendências
+
+- [ ] Completar o suporte administrativo: conversa, anexo, notas internas, categoria, assinatura e contato alternativo.
+- [ ] Ligar os avisos de problemas ao suporte com a categoria correspondente.
+- [ ] Testar atendimento e cortesias em contas temporárias, conferir temas e celular e limpar os dados dos testes.
+- [ ] Salvar as alterações no histórico do projeto.

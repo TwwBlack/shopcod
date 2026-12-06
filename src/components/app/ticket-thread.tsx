@@ -9,9 +9,10 @@ export function TicketThread({ ticketId, staffView = false }: { ticketId: string
   const q = useQuery({ queryKey: ["ticket-thread", ticketId], queryFn: () => fetchThread({ data: { id: ticketId } }) });
   if (q.isLoading) return <p className="mt-2 text-xs text-muted-foreground">Carregando conversa…</p>;
   if (q.isError) return <p className="mt-2 text-xs text-destructive">Não conseguimos carregar a conversa.</p>;
-  const d = q.data!;
+  const d = q.data;
+  if (!d) return null;
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-3 space-y-2 break-words">
       {d.attachmentUrl ? (
         <a href={d.attachmentUrl} target="_blank" rel="noreferrer" className="inline-block">
           <img src={d.attachmentUrl} alt="Print anexado" className="max-h-40 rounded-md border border-border" />

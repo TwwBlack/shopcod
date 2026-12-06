@@ -1,4 +1,5 @@
 const DAY = 86_400_000;
+import { effectiveSubscriptionStatus } from "./subscription-state";
 
 /**
  * Trial ending, renewal soon and usage-limit notices for one organization.
@@ -20,6 +21,18 @@ export async function runPeriodicNotices(organizationId: string) {
       .eq("organization_id", organizationId)
       .maybeSingle();
     if (!sub) return;
+
+    if (effectiveSubscriptionStatus(sub) === "expired") {
+      const trial = Boolean(sub.trial_ends_at && !sub.current_period_end);
+      const end = trial ? sub.trial_ends_at : sub.current_period_end;
+      await notifyOrganization(organizationId, {
+        type: trial ? "trial_ended" : "plan_expired",
+        title: trial ? "Seu teste grátis terminou" : "O período do seu plano terminou",
+        message: "Se precisar de ajuda para continuar, fale com nossa equipe.",
+        entityType: "subscription",
+        entityId: `${organizationId}:ended:${end ?? "no-deadline"}`,
+      });
+    }
 
     if (sub.status === "trial" && sub.trial_ends_at && sub.trial_ends_at > nowIso && sub.trial_ends_at <= soon) {
       await notifyOrganization(organizationId, {
@@ -46,7 +59,7 @@ export async function runPeriodicNotices(organizationId: string) {
         entityId: `${organizationId}:renewal:${sub.current_period_end.slice(0, 10)}`,
       });
     }
-    if (sub.status === "trial" || sub.status === "active") {
+    if (["trial", "active"].includes(effectiveSubscriptionStatus(sub))) {
       const ent = await getEntitlements(organizationId);
       const limit = ent.limits["conversas_mes"];
       const used = ent.usage["conversas_mes"] ?? 0;

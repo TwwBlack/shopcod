@@ -39,6 +39,8 @@ export const CLIENT_EVENTS: NotificationEvent[] = [
   { type: "usage_near_limit", label: "Limite de conversas próximo", defaultEnabled: true },
   { type: "usage_limit_reached", label: "Limite de uso atingido", defaultEnabled: true },
   { type: "trial_ending", label: "Teste grátis próximo do fim", defaultEnabled: true },
+  { type: "trial_ended", label: "Teste grátis encerrado", defaultEnabled: true },
+  { type: "plan_expired", label: "Período do plano encerrado", defaultEnabled: true },
   { type: "renewal_soon", label: "Assinatura próxima da renovação", defaultEnabled: true },
   { type: "payment_failed", label: "Falha no pagamento", defaultEnabled: true },
   { type: "client_subscription_canceled", label: "Assinatura cancelada", defaultEnabled: true },

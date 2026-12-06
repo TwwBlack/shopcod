@@ -3,13 +3,13 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { FEEDBACK_KINDS, SUPPORT_CATEGORIES, TICKET_STATUSES, kindLabel } from "@/lib/support-catalog";
+import { parseSupportAttachment } from "@/lib/support-attachment";
+import { effectiveSubscriptionStatus } from "@/lib/subscription-state";
 
 const kindEnum = z.enum(FEEDBACK_KINDS.map((k) => k.value) as [string, ...string[]]);
 const statusEnum = z.enum(TICKET_STATUSES.map((s) => s.value) as [string, ...string[]]);
 const categoryEnum = z.enum(SUPPORT_CATEGORIES.map((s) => s.value) as [string, ...string[]]);
 const BUCKET = "shopcod-media";
-const MAX_ATTACHMENT = 3 * 1024 * 1024;
-const MIME_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
 async function isAdmin(context: { supabase: unknown; userId: string }) {
   const supabase = context.supabase as {
@@ -91,14 +91,7 @@ export const createTicket = createServerFn({ method: "POST" })
     }).parse(data))
   .handler(async ({ data, context }) => {
     if (data.kind === "review" && !data.rating) throw new Error("Escolha uma nota de 1 a 5 estrelas.");
-    let bytes: Uint8Array | null = null;
-    let ext = "";
-    if (data.attachment) {
-      ext = MIME_EXT[data.attachment.mime] ?? "";
-      if (!ext) throw new Error("O anexo precisa ser uma imagem PNG, JPG ou WEBP.");
-      bytes = Uint8Array.from(atob(data.attachment.base64), (c) => c.charCodeAt(0));
-      if (bytes.byteLength > MAX_ATTACHMENT) throw new Error("O anexo pode ter no máximo 3 MB.");
-    }
+    const image = data.attachment ? parseSupportAttachment(data.attachment) : null;
     const { data: member } = await context.supabase
       .from("organization_members").select("organization_id").eq("user_id", context.userId).limit(1).maybeSingle();
     const { data: row, error } = await context.supabase
@@ -115,11 +108,20 @@ export const createTicket = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error || !row) throw new Error("Não conseguimos enviar sua mensagem. Tente novamente.");
-    if (bytes) {
+    if (image) {
       const sb = await admin();
-      const path = `support/${context.userId}/${row.id}.${ext}`;
-      const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: data.attachment!.mime, upsert: true });
-      if (!up.error) await sb.from("support_tickets").update({ attachment_path: path }).eq("id", row.id);
+      const path = `support/${context.userId}/${row.id}.${image.extension}`;
+      const up = await sb.storage.from(BUCKET).upload(path, image.buffer, { contentType: image.contentType, upsert: true });
+      if (up.error) {
+        await sb.from("support_tickets").delete().eq("id", row.id);
+        throw new Error("Não conseguimos guardar o print. Tente novamente ou envie sem anexo.");
+      }
+      const saved = await sb.from("support_tickets").update({ attachment_path: path }).eq("id", row.id);
+      if (saved.error) {
+        await sb.storage.from(BUCKET).remove([path]);
+        await sb.from("support_tickets").delete().eq("id", row.id);
+        throw new Error("Não conseguimos guardar o print. Tente novamente.");
+      }
     }
     const { notifyPlatformAdmins } = await import("@/lib/notify.server");
     await notifyPlatformAdmins({
@@ -142,7 +144,8 @@ export const getTicketThread = createServerFn({ method: "GET" })
     const { t, staff, sb } = await loadTicketFor(context, data.id);
     let q = sb.from("support_ticket_messages").select("id, from_staff, is_internal, body, created_at").eq("ticket_id", t.id).order("created_at");
     if (!staff) q = q.eq("is_internal", false);
-    const { data: msgs } = await q;
+    const { data: msgs, error } = await q;
+    if (error) throw new Error("Não conseguimos carregar a conversa.");
     return { attachmentUrl: await signed(t.attachment_path), messages: msgs ?? [] };
   });
 
@@ -157,10 +160,12 @@ export const customerTicketAction = createServerFn({ method: "POST" })
     if (t.status === "closed") throw new Error("Este chamado está fechado. Abra um novo, se precisar.");
     const now = new Date().toISOString();
     if (data.reply) {
-      await sb.from("support_ticket_messages").insert({ ticket_id: t.id, author_id: context.userId, body: data.reply });
+      const { error } = await sb.from("support_ticket_messages").insert({ ticket_id: t.id, author_id: context.userId, body: data.reply });
+      if (error) throw new Error("Não conseguimos enviar sua resposta.");
     }
     const status = data.resolve ? "resolved" : data.reply ? "open" : t.status;
-    await sb.from("support_tickets").update({ status, updated_at: now }).eq("id", t.id);
+    const { error } = await sb.from("support_tickets").update({ status, updated_at: now }).eq("id", t.id);
+    if (error) throw new Error("Não conseguimos atualizar o chamado.");
     if (data.reply) {
       const { notifyPlatformAdmins } = await import("@/lib/notify.server");
       await notifyPlatformAdmins({
@@ -191,7 +196,7 @@ export const listAdminTickets = createServerFn({ method: "GET" })
     const [profiles, orgs, subs] = await Promise.all([
       userIds.length ? sb.from("profiles").select("id, full_name, email").in("id", userIds) : Promise.resolve({ data: [] as { id: string; full_name: string | null; email: string | null }[] }),
       orgIds.length ? sb.from("organizations").select("id, name").in("id", orgIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-      orgIds.length ? sb.from("subscriptions").select("organization_id, plan_code, status").in("organization_id", orgIds) : Promise.resolve({ data: [] as { organization_id: string; plan_code: string | null; status: string }[] }),
+      orgIds.length ? sb.from("subscriptions").select("organization_id, plan_code, status, trial_ends_at, current_period_end").in("organization_id", orgIds) : Promise.resolve({ data: [] }),
     ]);
     const p = new Map((profiles.data ?? []).map((r) => [r.id, r]));
     const o = new Map((orgs.data ?? []).map((r) => [r.id, r.name]));
@@ -202,7 +207,7 @@ export const listAdminTickets = createServerFn({ method: "GET" })
       user_email: p.get(t.user_id)?.email ?? null,
       organization_name: t.organization_id ? (o.get(t.organization_id) ?? null) : null,
       plan_code: t.organization_id ? (s.get(t.organization_id)?.plan_code ?? null) : null,
-      subscription_status: t.organization_id ? (s.get(t.organization_id)?.status ?? null) : null,
+      subscription_status: t.organization_id && s.get(t.organization_id) ? effectiveSubscriptionStatus(s.get(t.organization_id) as NonNullable<typeof subs.data>[number]) : null,
     }));
   });
 
@@ -221,8 +226,14 @@ export const updateTicket = createServerFn({ method: "POST" })
     const { data: ticket } = await sb.from("support_tickets").select("id, organization_id, user_id, subject").eq("id", data.id).maybeSingle();
     if (!ticket) throw new Error("Chamado não encontrado.");
     const now = new Date().toISOString();
-    if (data.reply) await sb.from("support_ticket_messages").insert({ ticket_id: data.id, author_id: context.userId, from_staff: true, body: data.reply });
-    if (data.internalNote) await sb.from("support_ticket_messages").insert({ ticket_id: data.id, author_id: context.userId, from_staff: true, is_internal: true, body: data.internalNote });
+    const messages = [
+      ...(data.reply ? [{ ticket_id: data.id, author_id: context.userId, from_staff: true, is_internal: false, body: data.reply }] : []),
+      ...(data.internalNote ? [{ ticket_id: data.id, author_id: context.userId, from_staff: true, is_internal: true, body: data.internalNote }] : []),
+    ];
+    if (messages.length) {
+      const { error } = await sb.from("support_ticket_messages").insert(messages);
+      if (error) throw new Error("Não conseguimos salvar as mensagens.");
+    }
     const { error } = await sb.from("support_tickets").update({
       status: data.status,
       updated_at: now,

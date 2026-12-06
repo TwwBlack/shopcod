@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { listPlanGrants, revokePlanGrant, savePlanGrant } from "@/lib/admin-panel.functions";
 import { formatDateTime } from "@/lib/format";
+import { LIMIT_ORDER, limitName } from "@/lib/plan-catalog";
 
 const PLANS = [
   { code: "start", label: "Start" },
@@ -19,7 +20,7 @@ function toLocal(d: Date) {
   return new Date(d.getTime() - off).toISOString().slice(0, 16);
 }
 
-type Form = { grantId?: string; planCode: string; startsAt: string; endsAt: string; reason: string };
+type Form = { grantId?: string; planCode: string; startsAt: string; endsAt: string; reason: string; customLimits?: Record<string, number> };
 
 export function PlanGrantsPanel({ organizationId }: { organizationId: string }) {
   const qc = useQueryClient();
@@ -49,6 +50,7 @@ export function PlanGrantsPanel({ organizationId }: { organizationId: string }) 
           startsAt: new Date(form.startsAt).toISOString(),
           endsAt: new Date(form.endsAt).toISOString(),
           reason: form.reason,
+          ...(form.customLimits ? { customLimits: form.customLimits } : {}),
         },
       });
       toast.success(form.grantId ? "Acesso de cortesia atualizado." : "Acesso de cortesia liberado.");
@@ -123,6 +125,19 @@ export function PlanGrantsPanel({ organizationId }: { organizationId: string }) 
             <Input value={form.reason} maxLength={300} placeholder="Ex.: parceria, compensação por falha"
               onChange={(e) => setForm({ ...form, reason: e.target.value })} />
           </label>
+          <details className="sm:col-span-2">
+            <summary className="cursor-pointer text-xs font-medium">Limites personalizados</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {LIMIT_ORDER.map((key) => <label key={key} className="text-xs">{limitName(key)}
+                <Input type="number" min={0} max={1000000} step={1} placeholder="Usar limite do plano" value={form.customLimits?.[key] ?? ""} onChange={(e) => {
+                  const limits = { ...form.customLimits };
+                  if (!e.target.value) delete limits[key];
+                  else limits[key] = Number(e.target.value);
+                  setForm({ ...form, customLimits: limits });
+                }} />
+              </label>)}
+            </div>
+          </details>
           <div className="flex gap-2 sm:col-span-2">
             <Button size="sm" disabled={busy || form.reason.trim().length < 3} onClick={submit}>
               {busy ? "Salvando..." : "Salvar"}
@@ -148,6 +163,7 @@ export function PlanGrantsPanel({ organizationId }: { organizationId: string }) 
                   <div className="flex gap-1">
                     <Button size="sm" variant="outline" onClick={() => setForm({
                       grantId: g.id, planCode: g.plan_code, reason: g.reason,
+                      customLimits: (g.custom_limits ?? {}) as Record<string, number>,
                       startsAt: toLocal(new Date(g.starts_at)), endsAt: toLocal(new Date(g.ends_at)),
                     })}>Alterar / estender</Button>
                     {confirmRevoke === g.id ? (
@@ -160,10 +176,14 @@ export function PlanGrantsPanel({ organizationId }: { organizationId: string }) 
                     )}
                   </div>
                 ) : null}
+                {!editable ? <Button size="sm" variant="outline" onClick={() => setForm({
+                  planCode: g.plan_code, reason: "", startsAt: toLocal(new Date()), endsAt: toLocal(new Date(Date.now() + 30 * 86400000)), customLimits: (g.custom_limits ?? {}) as Record<string, number>,
+                })}>Renovar cortesia</Button> : null}
               </div>
               <p className="mt-1 text-muted-foreground">
                 {formatDateTime(g.starts_at)} até {formatDateTime(g.ends_at)} · Motivo: {g.reason}
               </p>
+              {g.custom_limits && Object.keys(g.custom_limits).length ? <p className="mt-1 text-muted-foreground">Limites: {Object.entries(g.custom_limits).map(([key, value]) => `${value} ${limitName(key)}`).join(" · ")}</p> : null}
               <p className="text-muted-foreground">
                 Liberado por {g.granted_by_name ?? "administrador"} em {formatDateTime(g.created_at)}
                 {g.revoked_at ? ` · Encerrado por ${g.revoked_by_name ?? "administrador"} em ${formatDateTime(g.revoked_at)}` : ""}
