@@ -182,9 +182,11 @@ export async function transcribeAudioFile(
   fileName: string,
 ): Promise<string> {
   try {
+    const audioBuffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(audioBuffer).set(bytes);
     const result = await transcribeAudio({
       model: TRANSCRIPTION_MODEL,
-      file: new File([bytes], fileName, { type: mimeType }),
+      file: new File([audioBuffer], fileName, { type: mimeType }),
       language: "pt",
       response_format: "json",
     });
