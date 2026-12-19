@@ -1,3 +1,12 @@
+# Vendra 2.0 — memória, adaptação e mídias
+
+- [ ] Auditar arquitetura, provedores, planos e fluxos existentes.
+- [ ] Unificar memória, resumo, deduplicação e processamento real do vendedor.
+- [ ] Implementar Vendedor Adaptativo com validação de plano no servidor.
+- [ ] Ampliar o catálogo com mídias protegidas e envio real pelo WhatsApp.
+- [ ] Processar áudio, imagem e vídeo no WhatsApp e em Testar Vendedor.
+- [ ] Testar regras, isolamento, interface móvel e registrar limitações externas.
+
 # Fotos de perfil na administração
 
 - [x] Exibir foto e iniciais na lista e nos detalhes dos usuários.

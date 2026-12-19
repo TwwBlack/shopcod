@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       ai_agents: {
         Row: {
+          adaptive_enabled: boolean
           avatar_url: string | null
           created_at: string
           custom_instructions: string | null
@@ -32,6 +33,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          adaptive_enabled?: boolean
           avatar_url?: string | null
           created_at?: string
           custom_instructions?: string | null
@@ -47,6 +49,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          adaptive_enabled?: boolean
           avatar_url?: string | null
           created_at?: string
           custom_instructions?: string | null
@@ -323,39 +326,98 @@ export type Database = {
       }
       conversation_messages: {
         Row: {
+          agent_id: string | null
           author: Database["public"]["Enums"]["message_author"]
           content: string
           conversation_id: string
           created_at: string
+          direction: string
+          external_id: string | null
           id: string
           is_simulated: boolean
+          lead_id: string | null
+          media_metadata: NonNullable<Json>
+          media_mime_type: string | null
+          media_path: string | null
+          media_size_bytes: number | null
+          message_type: string
           organization_id: string
+          processing_error: string | null
+          processing_status: string
+          provider_status: string | null
+          response_message_id: string | null
+          status_updated_at: string | null
+          transcription: string | null
         }
         ComputedFields: never
         Insert: {
+          agent_id?: string | null
           author: Database["public"]["Enums"]["message_author"]
           content: string
           conversation_id: string
           created_at?: string
+          direction?: string
+          external_id?: string | null
           id?: string
           is_simulated?: boolean
+          lead_id?: string | null
+          media_metadata?: NonNullable<Json>
+          media_mime_type?: string | null
+          media_path?: string | null
+          media_size_bytes?: number | null
+          message_type?: string
           organization_id: string
+          processing_error?: string | null
+          processing_status?: string
+          provider_status?: string | null
+          response_message_id?: string | null
+          status_updated_at?: string | null
+          transcription?: string | null
         }
         Update: {
+          agent_id?: string | null
           author?: Database["public"]["Enums"]["message_author"]
           content?: string
           conversation_id?: string
           created_at?: string
+          direction?: string
+          external_id?: string | null
           id?: string
           is_simulated?: boolean
+          lead_id?: string | null
+          media_metadata?: NonNullable<Json>
+          media_mime_type?: string | null
+          media_path?: string | null
+          media_size_bytes?: number | null
+          message_type?: string
           organization_id?: string
+          processing_error?: string | null
+          processing_status?: string
+          provider_status?: string | null
+          response_message_id?: string | null
+          status_updated_at?: string | null
+          transcription?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "conversation_messages_agent_id_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "ai_agents"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "conversation_messages_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_messages_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
             referencedColumns: ["id"]
           },
           {
@@ -365,44 +427,63 @@ export type Database = {
             referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "conversation_messages_response_message_id_fkey"
+            columns: ["response_message_id"]
+            isOneToOne: false
+            referencedRelation: "conversation_messages"
+            referencedColumns: ["id"]
+          },
         ]
       }
       conversations: {
         Row: {
           agent_id: string | null
           channel: string
+          communication_preferences: NonNullable<Json>
           created_at: string
           id: string
           is_simulation: boolean
           last_message_at: string
           lead_id: string | null
+          memory: NonNullable<Json>
           mode: Database["public"]["Enums"]["conversation_mode"]
           organization_id: string
+          summary: string | null
+          summary_message_count: number
           title: string | null
         }
         ComputedFields: never
         Insert: {
           agent_id?: string | null
           channel?: string
+          communication_preferences?: NonNullable<Json>
           created_at?: string
           id?: string
           is_simulation?: boolean
           last_message_at?: string
           lead_id?: string | null
+          memory?: NonNullable<Json>
           mode?: Database["public"]["Enums"]["conversation_mode"]
           organization_id: string
+          summary?: string | null
+          summary_message_count?: number
           title?: string | null
         }
         Update: {
           agent_id?: string | null
           channel?: string
+          communication_preferences?: NonNullable<Json>
           created_at?: string
           id?: string
           is_simulation?: boolean
           last_message_at?: string
           lead_id?: string | null
+          memory?: NonNullable<Json>
           mode?: Database["public"]["Enums"]["conversation_mode"]
           organization_id?: string
+          summary?: string | null
+          summary_message_count?: number
           title?: string | null
         }
         Relationships: [
@@ -810,6 +891,64 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      product_media: {
+        Row: {
+          category: string | null
+          created_at: string
+          description: string | null
+          id: string
+          kind: string
+          mime_type: string
+          organization_id: string
+          product_id: string | null
+          size_bytes: number
+          sort_order: number
+          storage_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          kind: string
+          mime_type: string
+          organization_id: string
+          product_id?: string | null
+          size_bytes: number
+          sort_order?: number
+          storage_path: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          kind?: string
+          mime_type?: string
+          organization_id?: string
+          product_id?: string | null
+          size_bytes?: number
+          sort_order?: number
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_media_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_media_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       products: {
         Row: {
