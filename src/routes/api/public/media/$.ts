@@ -10,7 +10,9 @@ export const Route = createFileRoute("/api/public/media/$")({
         if (!path || path.includes("..")) return new Response("Not found", { status: 404 });
         // Profile photos are private: only authorized functions issue temporary links.
         const parts = path.split("/");
-        if (parts.includes("profile") || parts[0] === "support") return new Response("Not found", { status: 404 });
+        if (parts.includes("profile") || parts.includes("conversation") || parts[0] === "support") {
+          return new Response("Not found", { status: 404 });
+        }
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { data, error } = await supabaseAdmin.storage.from(BUCKET).download(path);

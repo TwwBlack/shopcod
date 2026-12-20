@@ -36,10 +36,23 @@ export const getConversation = createServerFn({ method: "GET" })
         .from("conversation_messages")
         .select("*")
         .eq("conversation_id", data.conversationId)
-        .order("created_at"),
+        .order("created_at", { ascending: false })
+        .limit(100),
     ]);
-    if (!conversation.data) throw new Error("Conversa não encontrada.");
-    return { conversation: conversation.data, messages: messages.data ?? [] };
+    if (!conversation.data || conversation.error) throw new Error("Conversa não encontrada.");
+    if (messages.error) throw new Error("Não conseguimos carregar o histórico.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const withMediaUrls = await Promise.all(
+      (messages.data ?? []).reverse().map(async (item) => {
+        if (!item.media_path) return { ...item, signed_media_url: null };
+        const { data: signed } = await supabaseAdmin.storage
+          .from("shopcod-media")
+          .createSignedUrl(item.media_path, 300);
+        return { ...item, signed_media_url: signed?.signedUrl ?? null };
+      }),
+    );
+    return { conversation: conversation.data, messages: withMediaUrls };
   });
 
 export const startSimulation = createServerFn({ method: "POST" })
@@ -82,133 +95,46 @@ const sendSchema = z.object({
   message: z.string().min(1).max(2000),
 });
 
+const simulatedMessageSchema = z.object({
+  organizationId: z.string().uuid(),
+  conversationId: z.string().uuid(),
+  message: z.string().max(2000).default(""),
+  media: z.object({
+    kind: z.enum(["audio", "image", "video"]),
+    dataUrl: z.string().max(23_000_000),
+  }).optional(),
+}).refine((value) => value.message.trim().length > 0 || Boolean(value.media), {
+  message: "Escreva uma mensagem ou escolha uma mídia.",
+});
+
 /**
- * Runs a simulated customer message through the configured AI seller.
- * Nothing is sent to WhatsApp here — every message is flagged as simulated.
+ * Runs the same real seller pipeline used by WhatsApp. Test conversations stay
+ * explicitly marked as simulations and never send anything to a customer.
  */
 export const sendSimulatedMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => sendSchema.parse(data))
+  .inputValidator((data: unknown) => simulatedMessageSchema.parse(data))
   .handler(async ({ data, context }) => {
     const { requireActiveAccess } = await import("@/lib/access.server");
     await requireActiveAccess(data.organizationId);
 
-    const { supabase, organizationId } = {
-      supabase: context.supabase,
-      organizationId: data.organizationId,
-    };
-
-    const { data: conversation } = await supabase
+    // RLS verifies membership before the shared processor does privileged work.
+    const { data: conversation } = await context.supabase
       .from("conversations")
-      .select("id, mode, is_simulation")
+      .select("id")
       .eq("id", data.conversationId)
-      .eq("organization_id", organizationId)
+      .eq("organization_id", data.organizationId)
+      .eq("is_simulation", true)
       .maybeSingle();
-    if (!conversation) throw new Error("Conversa não encontrada.");
+    if (!conversation) throw new Error("Conversa de teste não encontrada.");
 
-    await supabase.from("conversation_messages").insert({
-      organization_id: organizationId,
-      conversation_id: data.conversationId,
-      author: "customer",
-      content: data.message,
-      is_simulated: conversation.is_simulation,
+    const { processSellerMessage } = await import("@/lib/seller.server");
+    return processSellerMessage({
+      organizationId: data.organizationId,
+      conversationId: data.conversationId,
+      message: data.message,
+      ...(data.media ? { media: data.media } : {}),
     });
-    await supabase
-      .from("conversations")
-      .update({ last_message_at: new Date().toISOString() })
-      .eq("id", data.conversationId);
-
-    if (conversation.mode !== "ai") {
-      return { status: "human" as const, reply: null };
-    }
-
-    const [agentRes, businessRes, productsRes, knowledgeRes, orgRes, historyRes] =
-      await Promise.all([
-        supabase
-          .from("ai_agents")
-          .select("*")
-          .eq("organization_id", organizationId)
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from("business_profiles")
-          .select("*")
-          .eq("organization_id", organizationId)
-          .maybeSingle(),
-        supabase
-          .from("products")
-          .select(
-            "name, description, price_cents, promo_price_cents, payment_link, is_available, category, extra_info",
-          )
-          .eq("organization_id", organizationId)
-          .eq("status", "active")
-          .limit(50),
-        supabase
-          .from("knowledge_entries")
-          .select("title, content")
-          .eq("organization_id", organizationId)
-          .limit(50),
-        supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
-        supabase
-          .from("conversation_messages")
-          .select("author, content")
-          .eq("conversation_id", data.conversationId)
-          .order("created_at")
-          .limit(30),
-      ]);
-
-    if (!agentRes.data) throw new Error("Configure seu vendedor antes de testar.");
-
-    const { buildSystemPrompt } = await import("@/lib/ai/prompt.server");
-    const { generateReply, AIProviderNotConfiguredError } =
-      await import("@/lib/ai/provider.server");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const system = buildSystemPrompt({
-      companyName: orgRes.data?.name ?? "a empresa",
-      agent: agentRes.data,
-      business: businessRes.data,
-      products: productsRes.data ?? [],
-      knowledge: knowledgeRes.data ?? [],
-    });
-
-    try {
-      const result = await generateReply([
-        { role: "system", content: system },
-        ...(historyRes.data ?? []).map((item) => ({
-          role: item.author === "customer" ? ("user" as const) : ("assistant" as const),
-          content: item.content,
-        })),
-      ]);
-
-      await supabase.from("conversation_messages").insert({
-        organization_id: organizationId,
-        conversation_id: data.conversationId,
-        author: "ai",
-        content: result.text,
-        is_simulated: conversation.is_simulation,
-      });
-      await supabaseAdmin
-        .from("usage_records")
-        .insert([{ organization_id: organizationId, metric: "ai_respostas", quantity: 1 }]);
-
-      return { status: "ok" as const, reply: result.text };
-    } catch (error) {
-      const notConfigured = error instanceof AIProviderNotConfiguredError;
-      await supabaseAdmin.from("integration_logs").insert({
-        organization_id: organizationId,
-        integration: "ai",
-        level: "error",
-        message: notConfigured
-          ? "Provedor de IA não configurado"
-          : String((error as Error).message),
-      });
-      throw new Error(
-        notConfigured
-          ? "O provedor de IA ainda não está configurado. Adicione a chave nas configurações de integrações."
-          : (error as Error).message,
-      );
-    }
   });
 
 export const setConversationMode = createServerFn({ method: "POST" })
@@ -287,18 +213,36 @@ export const deleteSimulations = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    let query = context.supabase
+    let targetQuery = context.supabase
       .from("conversations")
-      .delete()
+      .select("id")
       .eq("organization_id", data.organizationId)
       .eq("is_simulation", true);
-    if (data.conversationId) query = query.eq("id", data.conversationId);
-    const { data: removed, error } = await query.select("id");
-    if (error) throw new Error("Não conseguimos excluir a simulação.");
-    if (data.conversationId && !removed?.length) {
+    if (data.conversationId) targetQuery = targetQuery.eq("id", data.conversationId);
+    const { data: targets, error: targetError } = await targetQuery.limit(100);
+    if (targetError) throw new Error("Não conseguimos localizar a simulação.");
+    if (data.conversationId && !targets?.length) {
       throw new Error("Só conversas de simulação podem ser excluídas.");
     }
-    return { removed: removed?.length ?? 0 };
+    if (!targets?.length) return { removed: 0 };
+
+    const ids = targets.map((item) => item.id);
+    const { data: media } = await context.supabase
+      .from("conversation_messages")
+      .select("media_path")
+      .in("conversation_id", ids)
+      .not("media_path", "is", null)
+      .limit(1000);
+    const paths = (media ?? []).map((item) => item.media_path).filter((path): path is string => Boolean(path));
+    if (paths.length) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { error: storageError } = await supabaseAdmin.storage.from("shopcod-media").remove(paths);
+      if (storageError) throw new Error("Não conseguimos remover os arquivos da simulação. Tente novamente.");
+    }
+
+    const { error } = await context.supabase.from("conversations").delete().in("id", ids);
+    if (error) throw new Error("Não conseguimos excluir a simulação.");
+    return { removed: ids.length };
   });
 
 /** Registers a confirmed sale for a real conversation. Only this creates a sale notification. */

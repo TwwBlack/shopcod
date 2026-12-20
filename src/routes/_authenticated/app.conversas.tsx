@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { SellerTestComposer } from "@/components/app/seller-test-composer";
 import { listProducts } from "@/lib/products.functions";
 import { useState } from "react";
 
@@ -77,10 +78,17 @@ function ConversationsPage() {
   };
 
   const send = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (input: {
+      message: string;
+      media?: { kind: "audio" | "image" | "video"; dataUrl: string };
+    }) => {
       const mode = thread.data?.conversation.mode;
-      const payload = { organizationId: organizationId!, conversationId: selected!, message };
-      return mode === "ai" ? sendToAI({ data: payload }) : sendAsHuman({ data: payload });
+      const payload = { organizationId: organizationId!, conversationId: selected!, message: input.message };
+      if (mode === "ai") {
+        return sendToAI({ data: { ...payload, ...(input.media ? { media: input.media } : {}) } });
+      }
+      if (!input.message.trim()) throw new Error("Escreva sua resposta.");
+      return sendAsHuman({ data: payload });
     },
     onSuccess: () => {
       setMessage("");
@@ -304,10 +312,11 @@ function ConversationsPage() {
               ) : null}
               {notice ? <p className="px-4 pt-2 text-sm text-success">{notice}</p> : null}
 
-              <ul className="flex-1 space-y-3 overflow-y-auto p-4">
+              <ul className="flex-1 space-y-3 overflow-y-auto p-4" data-testid="conversation-messages">
                 {(thread.data?.messages ?? []).map((item) => (
                   <li
                     key={item.id}
+                    data-testid={`message-${item.author}`}
                     className={`flex ${item.author === "customer" ? "justify-start" : "justify-end"}`}
                   >
                     <div
@@ -317,7 +326,18 @@ function ConversationsPage() {
                           : "bg-primary text-primary-foreground"
                       }`}
                     >
-                      {item.content}
+                      {item.signed_media_url ? (
+                        item.message_type === "image" ? (
+                          <img src={item.signed_media_url} alt="Imagem enviada na conversa" loading="lazy" width={320} height={240} className="mb-2 max-h-60 w-full rounded-lg object-cover" />
+                        ) : item.message_type === "video" ? (
+                          <video src={item.signed_media_url} controls preload="none" className="mb-2 max-h-64 w-full rounded-lg" />
+                        ) : item.message_type === "audio" ? (
+                          <audio src={item.signed_media_url} controls preload="metadata" className="mb-2 w-64 max-w-full" />
+                        ) : null
+                      ) : item.media_path ? (
+                        <span className="mb-2 block text-xs opacity-80">A mídia não está disponível agora.</span>
+                      ) : null}
+                      <p className="whitespace-pre-wrap break-words">{item.content}</p>
                     </div>
                   </li>
                 ))}
@@ -329,27 +349,32 @@ function ConversationsPage() {
                 </p>
               ) : null}
 
-              <form
-                className="flex gap-2 border-t border-border p-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (message.trim()) send.mutate();
-                }}
-              >
-                <Input
-                  value={message}
-                  onChange={(event) => setMessage(event.target.value)}
-                  placeholder={
-                    conversation?.mode === "ai"
-                      ? "Escreva como se fosse o cliente"
-                      : "Escreva sua resposta"
-                  }
-                  aria-label="Mensagem"
+              {conversation?.is_simulation && conversation.mode === "ai" ? (
+                <SellerTestComposer
+                  pending={send.isPending}
+                  onSend={async (text, media) => {
+                    await send.mutateAsync({ message: text, ...(media ? { media } : {}) });
+                  }}
                 />
-                <Button type="submit" disabled={send.isPending || !message.trim()}>
-                  {send.isPending ? "Enviando…" : "Enviar"}
-                </Button>
-              </form>
+              ) : (
+                <form
+                  className="flex gap-2 border-t border-border p-3"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (message.trim()) send.mutate({ message });
+                  }}
+                >
+                  <Input
+                    value={message}
+                    onChange={(event) => setMessage(event.target.value)}
+                    placeholder="Escreva sua resposta"
+                    aria-label="Mensagem"
+                  />
+                  <Button type="submit" disabled={send.isPending || !message.trim()}>
+                    {send.isPending ? "Enviando…" : "Enviar"}
+                  </Button>
+                </form>
+              )}
             </>
           )}
         </div>

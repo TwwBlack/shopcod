@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { useWorkspace } from "@/hooks/use-workspace";
 import {
   addKnowledge,
@@ -70,6 +71,7 @@ type AgentRow = {
   handoff_rules: string | null;
   is_active: boolean;
   avatar_url: string | null;
+  adaptive_enabled: boolean;
 };
 
 function AgentPage() {
@@ -247,6 +249,7 @@ function AgentEditor({
     custom_instructions: agent.custom_instructions ?? "",
     handoff_rules: agent.handoff_rules ?? "",
     avatar_url: agent.avatar_url ?? "",
+    adaptive_enabled: agent.adaptive_enabled,
   });
   const [businessForm, setBusinessForm] = useState({
     description: business?.description ?? "",
@@ -280,6 +283,7 @@ function AgentEditor({
           handoff_rules: agentForm.handoff_rules || null,
           avatar_url: agentForm.avatar_url.startsWith("data:") ? null : agentForm.avatar_url || null,
           is_active: agent.is_active,
+          adaptive_enabled: agentForm.adaptive_enabled,
         },
       });
       await persistBusiness({ data: { organizationId, ...businessForm } });
@@ -493,6 +497,37 @@ function AgentEditor({
               placeholder="Ex.: pedidos acima de R$ 1.000 ou reclamações."
             />
           </div>
+          <div className="rounded-lg border border-border bg-muted/40 p-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
+              <div className="min-w-0">
+                <Label htmlFor="adaptiveSeller">Vendedor Adaptativo</Label>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Ajusta o comprimento, a formalidade e o nível de detalhe conforme a conversa, sem mudar as regras da empresa.
+                  {workspace?.entitlements?.capabilities.includes("vendedor_adaptativo_aprimorado")
+                    ? " Seu plano Scale inclui a versão aprimorada, com comparações e recomendações mais avançadas."
+                    : ""}
+                </p>
+              </div>
+              {workspace?.entitlements?.capabilities.includes("vendedor_adaptativo") ? (
+                <Switch
+                  id="adaptiveSeller"
+                  checked={agentForm.adaptive_enabled}
+                  onCheckedChange={(checked) => setAgentForm({ ...agentForm, adaptive_enabled: checked })}
+                  aria-label="Ativar Vendedor Adaptativo"
+                />
+              ) : (
+                <Badge variant="secondary">Pro e Scale</Badge>
+              )}
+            </div>
+            {!workspace?.entitlements?.capabilities.includes("vendedor_adaptativo") ? (
+              <Button asChild size="sm" variant="outline" className="mt-3">
+                <Link to="/app/assinatura">Conhecer os planos com Vendedor Adaptativo</Link>
+              </Button>
+            ) : (
+              <p className="mt-2 text-xs text-muted-foreground">Salve as alterações para aplicar esta escolha.</p>
+            )}
+          </div>
+
           <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
             <p className="font-medium text-foreground">Regras fixas que sempre valem</p>
             <ul className="mt-2 list-disc space-y-1 pl-5">

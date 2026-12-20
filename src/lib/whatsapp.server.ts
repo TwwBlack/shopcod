@@ -86,73 +86,6 @@ export async function sendWhatsAppText(organizationId: string, to: string, text:
   await sendEvolutionText(connection.provider_instance_name, normalizePhone(to), text);
 }
 
-async function generateConversationReply(organizationId: string, conversationId: string) {
-  const [agentRes, businessRes, productsRes, knowledgeRes, orgRes, historyRes] = await Promise.all([
-    supabaseAdmin
-      .from("ai_agents")
-      .select("*")
-      .eq("organization_id", organizationId)
-      .limit(1)
-      .maybeSingle(),
-    supabaseAdmin
-      .from("business_profiles")
-      .select("*")
-      .eq("organization_id", organizationId)
-      .maybeSingle(),
-    supabaseAdmin
-      .from("products")
-      .select(
-        "name, description, price_cents, promo_price_cents, payment_link, is_available, category, extra_info",
-      )
-      .eq("organization_id", organizationId)
-      .eq("status", "active")
-      .limit(50),
-    supabaseAdmin
-      .from("knowledge_entries")
-      .select("title, content")
-      .eq("organization_id", organizationId)
-      .limit(50),
-    supabaseAdmin.from("organizations").select("name").eq("id", organizationId).maybeSingle(),
-    supabaseAdmin
-      .from("conversation_messages")
-      .select("author, content")
-      .eq("conversation_id", conversationId)
-      .order("created_at")
-      .limit(30),
-  ]);
-
-  if (!agentRes.data) throw new Error("Nenhum vendedor de IA configurado.");
-
-  const { buildSystemPrompt } = await import("@/lib/ai/prompt.server");
-  const { generateReply } = await import("@/lib/ai/provider.server");
-  const system = buildSystemPrompt({
-    companyName: orgRes.data?.name ?? "a empresa",
-    agent: agentRes.data,
-    business: businessRes.data,
-    products: productsRes.data ?? [],
-    knowledge: knowledgeRes.data ?? [],
-  });
-  const result = await generateReply([
-    { role: "system", content: system },
-    ...(historyRes.data ?? []).map((item) => ({
-      role: item.author === "customer" ? ("user" as const) : ("assistant" as const),
-      content: item.content,
-    })),
-  ]);
-  await supabaseAdmin.from("conversation_messages").insert({
-    organization_id: organizationId,
-    conversation_id: conversationId,
-    author: "ai",
-    content: result.text,
-    is_simulated: false,
-  });
-  await supabaseAdmin
-    .from("conversations")
-    .update({ last_message_at: new Date().toISOString() })
-    .eq("id", conversationId);
-  return result.text;
-}
-
 export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
   const evolutionPayload = payload as EvolutionWebhookPayload;
   const messages = evolutionPayload.instance
@@ -247,22 +180,16 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
     }
     if (!conversation) continue;
 
-    await supabaseAdmin.from("conversation_messages").insert({
-      organization_id: connection.organization_id,
-      conversation_id: conversation.id,
-      author: "customer",
-      content: message.text,
-      is_simulated: false,
+    const { processSellerMessage } = await import("@/lib/seller.server");
+    const result = await processSellerMessage({
+      organizationId: connection.organization_id,
+      conversationId: conversation.id,
+      message: message.text,
+      externalId: message.id,
     });
-    await supabaseAdmin
-      .from("conversations")
-      .update({ last_message_at: new Date().toISOString() })
-      .eq("id", conversation.id);
-
-    if (conversation.mode === "ai") {
-      if (!(await resolveOrganizationAccess(connection.organization_id)).allowed) continue;
-      const reply = await generateConversationReply(connection.organization_id, conversation.id);
-      await sendWhatsAppText(connection.organization_id, message.from, reply);
+    if (result.status === "duplicate") continue;
+    if (result.status === "ok" && result.reply) {
+      await sendWhatsAppText(connection.organization_id, message.from, result.reply);
     }
     processed += 1;
   }

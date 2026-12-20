@@ -16,6 +16,7 @@ const agentSchema = z.object({
   handoff_rules: z.string().nullable().default(null),
   avatar_url: mediaUrlSchema.nullable().default(null),
   is_active: z.boolean().default(true),
+  adaptive_enabled: z.boolean().default(false),
 });
 
 export const saveAgent = createServerFn({ method: "POST" })
@@ -23,6 +24,10 @@ export const saveAgent = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => agentSchema.parse(data))
   .handler(async ({ data, context }) => {
     const { id, organizationId, ...fields } = data;
+    if (fields.adaptive_enabled) {
+      const { assertCapability } = await import("@/lib/entitlements.server");
+      await assertCapability(organizationId, "vendedor_adaptativo");
+    }
     const { error } = await context.supabase
       .from("ai_agents")
       .update({ ...fields, updated_at: new Date().toISOString() })
