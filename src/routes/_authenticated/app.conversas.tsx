@@ -333,7 +333,7 @@ function ConversationsPage() {
                           <video src={item.signed_media_url} controls preload="none" className="mb-2 max-h-64 w-full rounded-lg" />
                         ) : item.message_type === "audio" ? (
                           <audio src={item.signed_media_url} controls preload="metadata" className="mb-2 w-64 max-w-full" />
-                        ) : null
+                        ) : <a href={item.signed_media_url} target="_blank" rel="noreferrer" className="mb-2 block underline">Abrir documento</a>
                       ) : item.media_path ? (
                         <span className="mb-2 block text-xs opacity-80">A mídia não está disponível agora.</span>
                       ) : null}

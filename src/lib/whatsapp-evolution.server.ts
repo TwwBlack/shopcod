@@ -141,3 +141,16 @@ export async function sendEvolutionText(instanceName: string, to: string, text: 
     body: JSON.stringify({ number: to.replace(/\D/g, ""), text, linkPreview: false }),
   });
 }
+
+export async function sendEvolutionMedia(instanceName: string, to: string, media: { mimeType: string; dataUrl: string; fileName: string; caption: string }) {
+  return evolutionFetch<{ key?: { id?: string } }>(`message/sendMedia/${encodeURIComponent(instanceName)}`, {
+    method: 'POST',
+    body: JSON.stringify({ number: to.replace(/\D/g, ''), mediatype: media.mimeType.startsWith('image/') ? 'image' : media.mimeType.startsWith('video/') ? 'video' : 'document', mimetype: media.mimeType, caption: media.caption, media: media.dataUrl.split(',')[1], fileName: media.fileName }),
+  });
+}
+
+export async function downloadEvolutionMedia(instanceName: string, messageId: string) {
+  const result = await evolutionFetch<{ base64?: string; mimetype?: string }>(`chat/getBase64FromMediaMessage/${encodeURIComponent(instanceName)}`, { method: 'POST', body: JSON.stringify({ message: { key: { id: messageId } }, convertToMp4: false }) });
+  if (!result.base64 || !result.mimetype) throw new Error('Não conseguimos recuperar a mídia do WhatsApp.');
+  return result.base64.startsWith('data:') ? result.base64 : `data:${result.mimetype};base64,${result.base64}`;
+}

@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { formatBRL } from "@/lib/format";
+import { ProductMediaPanel } from "@/components/app/product-media-panel";
 import { MenuImportDialog } from "@/components/app/menu-import-dialog";
 import {
   archiveProduct,
@@ -469,6 +470,7 @@ function ProductsPage() {
                 onChange={(event) => setForm({ ...form, category: event.target.value })}
               />
             </div>
+            {form.id && organizationId ? <ProductMediaPanel organizationId={organizationId} productId={form.id} /> : <p className="text-xs text-muted-foreground">Salve o produto para cadastrar várias fotos, vídeos e documentos.</p>}
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}

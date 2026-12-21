@@ -5,6 +5,7 @@ type IncomingMessage = {
   from: string;
   text: string;
   profileName?: string;
+  mediaKind?: "image" | "audio" | "video";
 };
 
 type WhatsAppWebhookPayload = {
@@ -18,19 +19,7 @@ type WhatsAppWebhookPayload = {
   }>;
 };
 
-type EvolutionWebhookPayload = {
-  event?: string;
-  instance?: string;
-  data?: {
-    key?: { id?: string; remoteJid?: string; fromMe?: boolean };
-    pushName?: string;
-    message?: {
-      conversation?: string;
-      extendedTextMessage?: { text?: string };
-    };
-    messageType?: string;
-  };
-};
+type EvolutionWebhookPayload = import("./whatsapp-incoming").EvolutionIncomingPayload;
 
 function normalizePhone(phone: string) {
   return phone.replace(/\D/g, "");
@@ -57,19 +46,6 @@ function getIncomingMessages(payload: WhatsAppWebhookPayload): IncomingMessage[]
   );
 }
 
-function getEvolutionIncomingMessage(payload: EvolutionWebhookPayload): IncomingMessage[] {
-  if (payload.event !== "messages.upsert" || !payload.data?.key?.id) return [];
-  const key = payload.data.key;
-  if (key.fromMe || !key.remoteJid || key.remoteJid.endsWith("@g.us")) return [];
-  const text = payload.data.message?.conversation ?? payload.data.message?.extendedTextMessage?.text;
-  if (!text) return [];
-  return [{
-    id: key.id!,
-    from: normalizePhone(key.remoteJid.split("@")[0] ?? ""),
-    text,
-    ...(payload.data.pushName ? { profileName: payload.data.pushName } : {}),
-  }];
-}
 
 export async function sendWhatsAppText(organizationId: string, to: string, text: string) {
   const { requireActiveAccess } = await import("@/lib/access.server");
@@ -89,11 +65,12 @@ export async function sendWhatsAppText(organizationId: string, to: string, text:
 export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
   const evolutionPayload = payload as EvolutionWebhookPayload;
   const messages = evolutionPayload.instance
-    ? getEvolutionIncomingMessage(evolutionPayload)
+    ? (await import("./whatsapp-incoming")).evolutionIncoming(evolutionPayload)
     : getIncomingMessages(payload);
   if (!messages.length) return { processed: 0 };
 
   const instanceName = evolutionPayload.instance;
+  if (!instanceName) throw new Error("O processamento pela API oficial do WhatsApp ainda não está configurado. Use a conexão Evolution.");
   const { data: connection } = await supabaseAdmin
     .from("whatsapp_connections")
     .select("organization_id, provider_instance_name")
@@ -115,7 +92,7 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
       .eq("phone", message.from)
       .limit(1)
       .maybeSingle();
-    const currentLead =
+    let currentLead =
       lead ??
       (
         await supabaseAdmin
@@ -129,7 +106,8 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
           .select("id, name, phone")
           .single()
       ).data;
-    if (!currentLead) continue;
+    if (!currentLead) currentLead = (await supabaseAdmin.from("leads").select("id,name,phone").eq("organization_id", connection.organization_id).eq("phone", message.from).maybeSingle()).data;
+    if (!currentLead) throw new Error("Não conseguimos identificar o cliente.");
     if (!lead) {
       const { notifyOrganization } = await import("@/lib/notify.server");
       await notifyOrganization(connection.organization_id, {
@@ -178,18 +156,45 @@ export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
         });
       }
     }
-    if (!conversation) continue;
+    if (!conversation) conversation = (await supabaseAdmin.from("conversations").select("id,mode").eq("organization_id", connection.organization_id).eq("lead_id", currentLead.id).eq("channel", "whatsapp").eq("is_simulation", false).maybeSingle()).data;
+    if (!conversation) throw new Error("Não conseguimos abrir a conversa.");
 
+    // Check before downloading/transcribing a repeated provider event.
+    const { data: duplicate } = await supabaseAdmin.from("conversation_messages").select("id").eq("organization_id", connection.organization_id).eq("external_id", message.id).maybeSingle();
+    if (duplicate) continue;
+    let media: import("./seller.server").SellerMediaInput | undefined;
+    if (message.mediaKind) {
+      const { downloadEvolutionMedia } = await import("./whatsapp-evolution.server");
+      media = { kind: message.mediaKind, dataUrl: await downloadEvolutionMedia(instanceName, message.id) };
+    }
     const { processSellerMessage } = await import("@/lib/seller.server");
     const result = await processSellerMessage({
       organizationId: connection.organization_id,
       conversationId: conversation.id,
       message: message.text,
       externalId: message.id,
+      ...(media ? { media } : {}),
     });
     if (result.status === "duplicate") continue;
     if (result.status === "ok" && result.reply) {
-      await sendWhatsAppText(connection.organization_id, message.from, result.reply);
+      for (const id of result.outgoingMessageIds ?? []) {
+        const { data: outgoing } = await supabaseAdmin.from("conversation_messages").select("id,content,media_path,media_mime_type,provider_status").eq("id", id).eq("organization_id", connection.organization_id).single();
+        if (!outgoing) continue;
+        try {
+          if (outgoing.media_path && outgoing.media_mime_type) {
+            const { data: blob, error } = await supabaseAdmin.storage.from("shopcod-media").download(outgoing.media_path);
+            if (error || !blob) throw new Error("Não conseguimos abrir o arquivo do catálogo.");
+            const { blobToDataUrl } = await import("./multimodal.server");
+            const { sendEvolutionMedia } = await import("./whatsapp-evolution.server");
+            await sendEvolutionMedia(instanceName, message.from, { mimeType: outgoing.media_mime_type, dataUrl: blobToDataUrl(new Uint8Array(await blob.arrayBuffer()), outgoing.media_mime_type), fileName: outgoing.media_path.split("/").pop() ?? "arquivo", caption: outgoing.content });
+          } else await sendWhatsAppText(connection.organization_id, message.from, outgoing.content);
+          await supabaseAdmin.from("conversation_messages").update({ provider_status: "sent", status_updated_at: new Date().toISOString() }).eq("id", id);
+        } catch (error) {
+          await supabaseAdmin.from("conversation_messages").update({ provider_status: "failed", processing_error: error instanceof Error ? error.message : "Falha no envio", status_updated_at: new Date().toISOString() }).eq("id", id);
+          await supabaseAdmin.from("integration_logs").insert({ organization_id: connection.organization_id, integration: "whatsapp", level: "error", message: "Falha ao enviar resposta ou arquivo. Verifique a conversa antes de reenviar.", context: { message_id: id } });
+          throw error;
+        }
+      }
     }
     processed += 1;
   }

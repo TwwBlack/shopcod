@@ -449,6 +449,8 @@ export type Database = {
           memory: NonNullable<Json>
           mode: Database["public"]["Enums"]["conversation_mode"]
           organization_id: string
+          processing_token: string | null
+          processing_until: string | null
           summary: string | null
           summary_message_count: number
           title: string | null
@@ -466,6 +468,8 @@ export type Database = {
           memory?: NonNullable<Json>
           mode?: Database["public"]["Enums"]["conversation_mode"]
           organization_id: string
+          processing_token?: string | null
+          processing_until?: string | null
           summary?: string | null
           summary_message_count?: number
           title?: string | null
@@ -482,6 +486,8 @@ export type Database = {
           memory?: NonNullable<Json>
           mode?: Database["public"]["Enums"]["conversation_mode"]
           organization_id?: string
+          processing_token?: string | null
+          processing_until?: string | null
           summary?: string | null
           summary_message_count?: number
           title?: string | null
@@ -1477,6 +1483,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_seller_conversation: {
+        Args: {
+          p_conversation_id: string
+          p_organization_id: string
+          p_token: string
+        }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1499,6 +1513,14 @@ export type Database = {
         Returns: undefined
       }
       org_has_active_access: { Args: { _org: string }; Returns: boolean }
+      release_seller_conversation: {
+        Args: {
+          p_conversation_id: string
+          p_organization_id: string
+          p_token: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "user"

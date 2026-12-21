@@ -54,6 +54,30 @@ const EXTENSIONS: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
+export function mp4DurationSeconds(bytes: Uint8Array): number | null {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  function scan(start: number, end: number): number | null {
+    let offset = start;
+    while (offset + 8 <= end) {
+      const size = view.getUint32(offset);
+      if (size < 8 || offset + size > end) return null;
+      const type = ascii(bytes, offset + 4, offset + 8);
+      if (type === "moov") return scan(offset + 8, offset + size);
+      if (type === "mvhd") {
+        const version = bytes[offset + 8];
+        const base = offset + (version === 1 ? 28 : 20);
+        if (base + (version === 1 ? 12 : 8) > offset + size) return null;
+        const scale = view.getUint32(base);
+        const duration = version === 1 ? Number(view.getBigUint64(base + 4)) : view.getUint32(base + 4);
+        return scale > 0 && duration > 0 ? duration / scale : null;
+      }
+      offset += size;
+    }
+    return null;
+  }
+  return scan(0, bytes.length);
+}
+
 export function parseMediaDataUrl(
   dataUrl: string,
   expected: IncomingMediaKind | "document",
@@ -84,6 +108,11 @@ export function parseMediaDataUrl(
   }
   if (!validSignature(bytes, mimeType)) {
     throw new Error("O conteúdo do arquivo não corresponde ao formato informado.");
+  }
+  if (expected === "video") {
+    const seconds = mp4DurationSeconds(bytes);
+    if (seconds === null) throw new Error("Não conseguimos verificar a duração do vídeo. Envie outro arquivo MP4.");
+    if (seconds > MEDIA_LIMITS.videoSeconds) throw new Error(`O vídeo deve ter no máximo ${MEDIA_LIMITS.videoSeconds} segundos.`);
   }
   return { bytes, mimeType, extension: EXTENSIONS[mimeType] ?? "bin", sizeBytes: bytes.length };
 }

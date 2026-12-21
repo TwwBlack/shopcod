@@ -233,7 +233,7 @@ export const deleteSimulations = createServerFn({ method: "POST" })
       .in("conversation_id", ids)
       .not("media_path", "is", null)
       .limit(1000);
-    const paths = (media ?? []).map((item) => item.media_path).filter((path): path is string => Boolean(path));
+    const paths = (media ?? []).map((item) => item.media_path).filter((path): path is string => Boolean(path?.startsWith(`${data.organizationId}/conversation/`)));
     if (paths.length) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { error: storageError } = await supabaseAdmin.storage.from("shopcod-media").remove(paths);

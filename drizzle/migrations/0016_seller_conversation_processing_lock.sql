@@ -1,0 +1,7 @@
+ALTER TABLE public.conversations ADD COLUMN IF NOT EXISTS processing_token uuid, ADD COLUMN IF NOT EXISTS processing_until timestamptz;
+CREATE OR REPLACE FUNCTION public.claim_seller_conversation(p_organization_id uuid, p_conversation_id uuid, p_token uuid) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ BEGIN UPDATE public.conversations SET processing_token = p_token, processing_until = now() + interval '3 minutes' WHERE id = p_conversation_id AND organization_id = p_organization_id AND (processing_until IS NULL OR processing_until <= now()); RETURN FOUND; END; $$;
+CREATE OR REPLACE FUNCTION public.release_seller_conversation(p_organization_id uuid, p_conversation_id uuid, p_token uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$ UPDATE public.conversations SET processing_token = NULL, processing_until = NULL WHERE id = p_conversation_id AND organization_id = p_organization_id AND processing_token = p_token; $$;
+REVOKE ALL ON FUNCTION public.claim_seller_conversation(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.release_seller_conversation(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_seller_conversation(uuid,uuid,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.release_seller_conversation(uuid,uuid,uuid) TO service_role;

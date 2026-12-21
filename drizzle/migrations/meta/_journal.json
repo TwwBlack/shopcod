@@ -113,6 +113,13 @@
       "when": 1797658470247,
       "tag": "0015_seller_memory_adaptive_multimodal",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797830658784,
+      "tag": "0016_seller_conversation_processing_lock",
+      "breakpoints": true
     }
   ]
 }
