@@ -51,7 +51,7 @@ const navItems: NavItem[] = [
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ];
 
-const mobileItems: NavItem[] = [navItems[0], navItems[1], navItems[4], navItems[8]];
+const mobileItems: NavItem[] = [navItems[0], navItems[1], navItems[3], navItems[4], navItems[8]];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -192,25 +192,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             {item.label}
           </Link>
         ))}
-        <DropdownMenu>
-          <DropdownMenuTrigger className="flex flex-col items-center gap-1 py-2 text-[11px] font-medium text-muted-foreground">
-            <MoreHorizontal className="size-5" aria-hidden />
-            Mais
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top">
-            {navItems.slice(4).map((item) => (
-              <DropdownMenuItem key={item.to} asChild>
-                <Link to={item.to}>{item.label}</Link>
-              </DropdownMenuItem>
-            ))}
-            {extraItems.map((item) => (
-              <DropdownMenuItem key={item.to} asChild>
-                <Link to={item.to}>{item.label}</Link>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuItem onSelect={() => void signOut()}>Sair</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </nav>
     </div>
   );

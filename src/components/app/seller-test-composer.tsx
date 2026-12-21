@@ -1,4 +1,4 @@
-import { FileUp, Loader2, Mic, Send, Square, X } from "lucide-react";
+import { Image, Loader2, Mic, Send, Square, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -52,6 +52,8 @@ export function SellerTestComposer({
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -117,7 +119,11 @@ export function SellerTestComposer({
         previewUrl: URL.createObjectURL(file),
       });
     } catch (error) {
-      showError(error instanceof Error ? error.message : "Não conseguimos ler esse arquivo. Tente novamente.");
+      showError(
+        error instanceof Error
+          ? error.message
+          : "Não conseguimos ler esse arquivo. Tente novamente.",
+      );
     } finally {
       setReading(false);
       // Permite escolher o mesmo arquivo de novo depois de remover ou de um erro.
@@ -152,7 +158,10 @@ export function SellerTestComposer({
           showError("A gravação ficou vazia. Tente novamente.");
           return;
         }
-        void chooseFile(new File([blob], `gravacao.${type.split("/")[1] ?? "webm"}`, { type }), "audio");
+        void chooseFile(
+          new File([blob], `gravacao.${type.split("/")[1] ?? "webm"}`, { type }),
+          "audio",
+        );
       };
       setRecordingSeconds(0);
       mediaRecorder.start();
@@ -249,8 +258,41 @@ export function SellerTestComposer({
           ref={fileInput}
           type="file"
           className="sr-only"
-          aria-label="Arquivo de mídia"
-          accept={`${MEDIA_ACCEPT.image},${MEDIA_ACCEPT.audio},${MEDIA_ACCEPT.video}`}
+          aria-label="Arquivo de áudio"
+          accept={MEDIA_ACCEPT.audio}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void chooseFile(file);
+          }}
+        />
+        <input
+          ref={fileInput}
+          type="file"
+          className="sr-only"
+          aria-label="Arquivo de áudio"
+          accept={MEDIA_ACCEPT.audio}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void chooseFile(file);
+          }}
+        />
+        <input
+          ref={imageInput}
+          type="file"
+          className="sr-only"
+          aria-label="Foto da simulação"
+          accept={MEDIA_ACCEPT.image}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void chooseFile(file);
+          }}
+        />
+        <input
+          ref={videoInput}
+          type="file"
+          className="sr-only"
+          aria-label="Vídeo da simulação"
+          accept={MEDIA_ACCEPT.video}
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) void chooseFile(file);
@@ -261,11 +303,22 @@ export function SellerTestComposer({
           size="icon"
           variant="outline"
           className="shrink-0"
-          onClick={() => fileInput.current?.click()}
-          aria-label="Anexar imagem, áudio ou vídeo"
+          onClick={() => imageInput.current?.click()}
+          aria-label="Anexar foto"
           disabled={busy || recording}
         >
-          <FileUp className="size-4" aria-hidden />
+          <Image className="size-4" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          className="shrink-0"
+          onClick={() => videoInput.current?.click()}
+          aria-label="Anexar vídeo"
+          disabled={busy || recording}
+        >
+          <Video className="size-4" aria-hidden />
         </Button>
         <Button
           type="button"
@@ -276,7 +329,11 @@ export function SellerTestComposer({
           aria-label={recording ? "Parar gravação" : "Gravar áudio"}
           disabled={busy}
         >
-          {recording ? <Square className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
+          {recording ? (
+            <Square className="size-4" aria-hidden />
+          ) : (
+            <Mic className="size-4" aria-hidden />
+          )}
         </Button>
         <Button
           type="button"

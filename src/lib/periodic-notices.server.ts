@@ -34,14 +34,27 @@ export async function runPeriodicNotices(organizationId: string) {
     if (effectiveSubscriptionStatus(sub) === "expired") {
       const trial = Boolean(sub.trial_ends_at && !sub.current_period_end);
       const end = trial ? sub.trial_ends_at : sub.current_period_end;
-      const entityId = expiredNoticeEntityId(organizationId, trial ? "trial" : "paid", end);
-      await notifyOrganization(organizationId, {
-        type: trial ? "trial_ended" : "plan_expired",
-        title: trial ? "Seu teste grátis terminou" : "O período do seu plano terminou",
-        message: "Se precisar de ajuda para continuar, fale com nossa equipe.",
-        entityType: "subscription",
-        entityId,
-      });
+      const kind = trial ? "trial" : "paid";
+      const entityId = expiredNoticeEntityId(organizationId, kind, end);
+      const type = trial ? "trial_ended" : "plan_expired";
+      const previousKey = `${organizationId}:ended:${kind}:${end ? new Date(end).toISOString() : "sem-prazo"}`;
+      const legacyKey = `${organizationId}:ended:${end ?? "no-deadline"}`;
+      const { data: existing } = await supabaseAdmin
+        .from("user_notifications")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .eq("type", type)
+        .in("related_entity_id", [...new Set([entityId, previousKey, legacyKey])])
+        .limit(1);
+      if (!existing?.length) {
+        await notifyOrganization(organizationId, {
+          type,
+          title: trial ? "Seu teste grátis terminou" : "O período do seu plano terminou",
+          message: "Se precisar de ajuda para continuar, fale com nossa equipe.",
+          entityType: "subscription",
+          entityId,
+        });
+      }
     }
 
     if (

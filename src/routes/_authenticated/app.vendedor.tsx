@@ -33,6 +33,7 @@ import {
 import { saveBusinessProfile } from "@/lib/workspace.functions";
 import { limitLine } from "@/lib/plan-catalog";
 import { uploadMedia } from "@/lib/media.functions";
+import { readImageFile } from "@/lib/image-upload";
 
 export const Route = createFileRoute("/_authenticated/app/vendedor")({
   head: () => ({
@@ -331,8 +332,12 @@ function AgentEditor({ agent, organizationId }: { agent: AgentRow; organizationI
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-semibold">Editando {agent.name}</h2>
-        <Button onClick={() => saveAll.mutate()} disabled={saveAll.isPending}>
-          {saveAll.isPending ? "Salvando…" : "Salvar alterações"}
+        <Button
+          onClick={() => saveAll.mutate()}
+          loading={saveAll.isPending}
+          loadingText="Salvando vendedor…"
+        >
+          Salvar alterações
         </Button>
       </div>
 
@@ -367,13 +372,22 @@ function AgentEditor({ agent, organizationId }: { agent: AgentRow; organizationI
                 id="agentAvatar"
                 type="file"
                 accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={(event) => {
+                onChange={async (event) => {
                   const file = event.target.files?.[0];
                   if (!file) return;
-                  const reader = new FileReader();
-                  reader.onload = () =>
-                    setAgentForm((current) => ({ ...current, avatar_url: String(reader.result) }));
-                  reader.readAsDataURL(file);
+                  try {
+                    setStatus(null);
+                    const image = await readImageFile(file);
+                    setAgentForm((current) => ({ ...current, avatar_url: image }));
+                  } catch (imageError) {
+                    setStatus(
+                      imageError instanceof Error
+                        ? imageError.message
+                        : "Não conseguimos preparar a imagem.",
+                    );
+                  } finally {
+                    event.target.value = "";
+                  }
                 }}
               />
             </div>

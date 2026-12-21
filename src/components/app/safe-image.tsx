@@ -1,5 +1,5 @@
 import { ImageOff } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -20,6 +20,11 @@ export function SafeImage({
 }) {
   const [loading, setLoading] = useState(Boolean(src));
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setLoading(Boolean(src));
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (

@@ -13,7 +13,7 @@ import { useSession } from "@/hooks/use-session";
 import { useWorkspace, useRefreshWorkspace } from "@/hooks/use-workspace";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyProfilePhoto, uploadMedia } from "@/lib/media.functions";
-import { validateProfileImageFile } from "@/lib/profile-image";
+import { readImageFile } from "@/lib/image-upload";
 import { UserProfileAvatar } from "@/components/app/user-profile-avatar";
 import { formatDate, formatDateTime } from "@/lib/format";
 
@@ -126,6 +126,7 @@ function ProfilePage() {
         await upload({
           data: { organizationId, entity: "profile", entityId: user.id, dataUrl: avatarPreview },
         });
+        await queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
         setAvatarPreview(null);
       }
       setNotice("Dados atualizados.");
@@ -190,21 +191,17 @@ function ProfilePage() {
               id="avatar"
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={(event) => {
+              onChange={async (event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
                 try {
-                  validateProfileImageFile(file);
+                  setNotice(null);
+                  setAvatarPreview(await readImageFile(file));
                 } catch (error) {
                   setNotice(error instanceof Error ? error.message : "Escolha outra imagem.");
+                } finally {
                   event.target.value = "";
-                  return;
                 }
-                const reader = new FileReader();
-                reader.onload = () => setAvatarPreview(String(reader.result));
-                reader.onerror = () =>
-                  setNotice("Não conseguimos ler a imagem. Escolha outro arquivo.");
-                reader.readAsDataURL(file);
               }}
             />
             <p className="text-xs text-muted-foreground">PNG, JPG, WEBP ou GIF de até 5 MB.</p>

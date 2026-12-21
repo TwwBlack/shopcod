@@ -25,6 +25,7 @@ import { useWorkspace } from "@/hooks/use-workspace";
 import { formatBRL } from "@/lib/format";
 import { ProductMediaPanel } from "@/components/app/product-media-panel";
 import { MenuImportDialog } from "@/components/app/menu-import-dialog";
+import { readImageFile } from "@/lib/image-upload";
 import { SafeImage } from "@/components/app/safe-image";
 import {
   archiveProduct,
@@ -177,6 +178,7 @@ function ProductsPage() {
       setOpen(false);
       setForm(emptyForm);
       setError(null);
+      toast.success("Produto salvo.");
       invalidate();
     },
     onError: (mutationError: Error) => setError(mutationError.message),
@@ -485,13 +487,22 @@ function ProductsPage() {
                   id="productImage"
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
-                  onChange={(event) => {
+                  onChange={async (event) => {
                     const file = event.target.files?.[0];
                     if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () =>
-                      setForm((current) => ({ ...current, image_url: String(reader.result) }));
-                    reader.readAsDataURL(file);
+                    try {
+                      setError(null);
+                      const image = await readImageFile(file);
+                      setForm((current) => ({ ...current, image_url: image }));
+                    } catch (imageError) {
+                      setError(
+                        imageError instanceof Error
+                          ? imageError.message
+                          : "Não conseguimos preparar a imagem.",
+                      );
+                    } finally {
+                      event.target.value = "";
+                    }
                   }}
                 />
                 {form.id && form.image_url ? (
@@ -605,9 +616,11 @@ function ProductsPage() {
             </Button>
             <Button
               onClick={() => save.mutate()}
+              loading={save.isPending}
+              loadingText="Salvando produto…"
               disabled={save.isPending || form.name.trim().length < 2}
             >
-              {save.isPending ? "Salvando…" : "Salvar alterações"}
+              Salvar alterações
             </Button>
           </DialogFooter>
         </DialogContent>
