@@ -12,7 +12,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/a
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspace } from "@/hooks/use-workspace";
-import { relativeTime } from "@/lib/format";
+import { formatTime, relativeTime } from "@/lib/format";
 import { visibleMessageText } from "@/lib/media-validation";
 import type { IncomingMediaKind } from "@/lib/multimodal";
 import { listProducts } from "@/lib/products.functions";
@@ -29,14 +29,22 @@ import {
 } from "@/lib/conversations.functions";
 
 export const Route = createFileRoute("/_authenticated/app/conversas")({
-  head: () => ({ meta: [
-    { title: "Conversas — Vendra" },
-    { name: "description", content: "Acompanhe as conversas e atendimentos da sua empresa na Vendra." },
-    { property: "og:title", content: "Conversas — Vendra" },
-    { property: "og:description", content: "Acompanhe as conversas e atendimentos da sua empresa na Vendra." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Conversas — Vendra" },
+      {
+        name: "description",
+        content: "Acompanhe as conversas e atendimentos da sua empresa na Vendra.",
+      },
+      { property: "og:title", content: "Conversas — Vendra" },
+      {
+        property: "og:description",
+        content: "Acompanhe as conversas e atendimentos da sua empresa na Vendra.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ConversationsPage,
 });
 
@@ -94,7 +102,8 @@ function ConversationsPage() {
     queryKey: ["conversation", selected],
     enabled: Boolean(selected && organizationId),
     refetchInterval: SIGNED_URL_REFRESH_MS,
-    queryFn: () => fetchOne({ data: { conversationId: selected!, organizationId: organizationId! } }),
+    queryFn: () =>
+      fetchOne({ data: { conversationId: selected!, organizationId: organizationId! } }),
   });
 
   const messageCount = thread.data?.messages.length ?? 0;
@@ -119,7 +128,11 @@ function ConversationsPage() {
       media?: { kind: "audio" | "image" | "video"; dataUrl: string };
     }) => {
       const mode = thread.data?.conversation.mode;
-      const payload = { organizationId: organizationId!, conversationId: selected!, message: input.message };
+      const payload = {
+        organizationId: organizationId!,
+        conversationId: selected!,
+        message: input.message,
+      };
       if (mode === "ai") {
         return sendToAI({ data: { ...payload, ...(input.media ? { media: input.media } : {}) } });
       }
@@ -160,7 +173,10 @@ function ConversationsPage() {
   const removal = useMutation({
     mutationFn: (target: "all" | string) =>
       removeSims({
-        data: { organizationId: organizationId!, ...(target === "all" ? {} : { conversationId: target }) },
+        data: {
+          organizationId: organizationId!,
+          ...(target === "all" ? {} : { conversationId: target }),
+        },
       }),
     onSuccess: (_result, target) => {
       if (target === "all" || target === selected) setSelected(null);
@@ -181,7 +197,12 @@ function ConversationsPage() {
       const cents = Math.round(Number(saleAmount.replace(/\./g, "").replace(",", ".")) * 100);
       if (!Number.isFinite(cents) || cents <= 0) throw new Error("Informe o valor da venda.");
       return saveSale({
-        data: { organizationId: organizationId!, conversationId: selected!, productId: saleProduct || null, amountCents: cents },
+        data: {
+          organizationId: organizationId!,
+          conversationId: selected!,
+          productId: saleProduct || null,
+          amountCents: cents,
+        },
       });
     },
     onSuccess: () => {
@@ -204,7 +225,11 @@ function ConversationsPage() {
         action={
           <div className="flex flex-wrap gap-2">
             {hasSimulations ? (
-              <Button variant="outline" onClick={() => setToDelete("all")} disabled={send.isPending}>
+              <Button
+                variant="outline"
+                onClick={() => setToDelete("all")}
+                disabled={send.isPending}
+              >
                 Excluir simulações
               </Button>
             ) : null}
@@ -300,47 +325,47 @@ function ConversationsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                {conversation?.is_simulation ? (
+                  {conversation?.is_simulation ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setToDelete(selected)}
+                      disabled={send.isPending}
+                      aria-label="Excluir simulação"
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                      Excluir
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => setSaleOpen((v) => !v)}>
+                      Registrar venda
+                    </Button>
+                  )}
                   <Button
                     size="sm"
-                    variant="ghost"
-                    onClick={() => setToDelete(selected)}
+                    variant="outline"
                     disabled={send.isPending}
-                    aria-label="Excluir simulação"
+                    onClick={async () => {
+                      try {
+                        await changeMode({
+                          data: {
+                            organizationId: organizationId!,
+                            conversationId: selected,
+                            mode: conversation?.mode === "ai" ? "human" : "ai",
+                          },
+                        });
+                        await refreshThread();
+                      } catch (modeError) {
+                        toast.error(
+                          modeError instanceof Error
+                            ? modeError.message
+                            : "Não conseguimos alterar o atendimento. Tente novamente.",
+                        );
+                      }
+                    }}
                   >
-                    <Trash2 className="size-4" aria-hidden />
-                    Excluir
+                    {conversation?.mode === "ai" ? "Assumir atendimento" : "Voltar para a IA"}
                   </Button>
-                ) : (
-                  <Button size="sm" variant="outline" onClick={() => setSaleOpen((v) => !v)}>
-                    Registrar venda
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={send.isPending}
-                  onClick={async () => {
-                    try {
-                      await changeMode({
-                        data: {
-                          organizationId: organizationId!,
-                          conversationId: selected,
-                          mode: conversation?.mode === "ai" ? "human" : "ai",
-                        },
-                      });
-                      await refreshThread();
-                    } catch (modeError) {
-                      toast.error(
-                        modeError instanceof Error
-                          ? modeError.message
-                          : "Não conseguimos alterar o atendimento. Tente novamente.",
-                      );
-                    }
-                  }}
-                >
-                  {conversation?.mode === "ai" ? "Assumir atendimento" : "Voltar para a IA"}
-                </Button>
                 </div>
               </div>
 
@@ -358,26 +383,41 @@ function ConversationsPage() {
                       value={saleProduct}
                       onChange={(event) => {
                         setSaleProduct(event.target.value);
-                        const product = productsQuery.data?.find((p) => p.id === event.target.value);
-                        if (product) setSaleAmount(String((product.promo_price_cents ?? product.price_cents) / 100).replace(".", ","));
+                        const product = productsQuery.data?.find(
+                          (p) => p.id === event.target.value,
+                        );
+                        if (product)
+                          setSaleAmount(
+                            String(
+                              (product.promo_price_cents ?? product.price_cents) / 100,
+                            ).replace(".", ","),
+                          );
                       }}
                       className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                     >
                       <option value="">Sem produto específico</option>
                       {(productsQuery.data ?? []).map((product) => (
-                        <option key={product.id} value={product.id}>{product.name}</option>
+                        <option key={product.id} value={product.id}>
+                          {product.name}
+                        </option>
                       ))}
                     </select>
                   </label>
                   <label className="text-xs">
                     <span className="mb-1 block text-muted-foreground">Valor (R$)</span>
-                    <Input value={saleAmount} onChange={(event) => setSaleAmount(event.target.value)} placeholder="199,90" className="h-9 w-32" />
+                    <Input
+                      value={saleAmount}
+                      onChange={(event) => setSaleAmount(event.target.value)}
+                      placeholder="199,90"
+                      className="h-9 w-32"
+                    />
                   </label>
                   <Button type="submit" size="sm" disabled={sale.isPending}>
                     {sale.isPending ? "Salvando…" : "Confirmar venda"}
                   </Button>
                   <p className="w-full text-xs text-muted-foreground">
-                    Registre só vendas confirmadas (pagamento recebido). Se a IA estiver atendendo, a venda conta como do Vendedor IA.
+                    Registre só vendas confirmadas (pagamento recebido). Se a IA estiver atendendo,
+                    a venda conta como do Vendedor IA.
                   </p>
                 </form>
               ) : null}
@@ -392,7 +432,8 @@ function ConversationsPage() {
                 {(thread.data?.messages ?? []).map((item) => {
                   const fromCustomer = item.author === "customer";
                   const hasMedia = Boolean(item.media_path || item.signed_media_url);
-                  const showMedia = hasMedia || (item.message_type === "audio" && Boolean(item.transcription));
+                  const showMedia =
+                    hasMedia || (item.message_type === "audio" && Boolean(item.transcription));
                   const text = visibleMessageText({
                     content: item.content,
                     hasMedia,
@@ -408,7 +449,9 @@ function ConversationsPage() {
                         className={cn(
                           "min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm sm:max-w-[75%]",
                           hasMedia && "w-72 sm:w-80",
-                          fromCustomer ? "bg-muted text-foreground" : "bg-primary text-primary-foreground",
+                          fromCustomer
+                            ? "bg-muted text-foreground"
+                            : "bg-primary text-primary-foreground",
                         )}
                       >
                         {showMedia ? (
@@ -423,8 +466,21 @@ function ConversationsPage() {
                           />
                         ) : null}
                         {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
+                        {item.created_at ? (
+                          <p
+                            className={cn(
+                              "mt-1 text-right text-[10px]",
+                              fromCustomer ? "text-muted-foreground" : "text-primary-foreground/70",
+                            )}
+                          >
+                            {formatTime(item.created_at)}
+                            {!fromCustomer ? " · ✓" : ""}
+                          </p>
+                        ) : null}
                         {item.processing_status === "failed" ? (
-                          <p className="mt-1 text-xs opacity-80">Não conseguimos processar esta mensagem.</p>
+                          <p className="mt-1 text-xs opacity-80">
+                            Não conseguimos processar esta mensagem.
+                          </p>
                         ) : null}
                       </div>
                     </li>
@@ -482,7 +538,9 @@ function ConversationsPage() {
       <ConfirmDialog
         open={Boolean(toDelete)}
         onOpenChange={(value) => !value && setToDelete(null)}
-        title={toDelete === "all" ? "Excluir todas as simulações?" : "Excluir conversa de simulação?"}
+        title={
+          toDelete === "all" ? "Excluir todas as simulações?" : "Excluir conversa de simulação?"
+        }
         description="As mensagens e os arquivos enviados no teste serão apagados. Esta ação não poderá ser desfeita. Conversas reais do WhatsApp não são afetadas."
         confirmLabel="Excluir"
         destructive

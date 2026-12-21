@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { SafeImage } from "@/components/app/safe-image";
 
 import { PageHeader } from "@/components/app/states";
 import { Badge } from "@/components/ui/badge";
@@ -34,14 +35,22 @@ import { limitLine } from "@/lib/plan-catalog";
 import { uploadMedia } from "@/lib/media.functions";
 
 export const Route = createFileRoute("/_authenticated/app/vendedor")({
-  head: () => ({ meta: [
-    { title: "Meu vendedor de IA — Vendra" },
-    { name: "description", content: "Gerencie as informações e o atendimento do vendedor de IA da sua empresa." },
-    { property: "og:title", content: "Meu vendedor de IA — Vendra" },
-    { property: "og:description", content: "Gerencie as informações e o atendimento do vendedor de IA da sua empresa." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Meu vendedor de IA — Vendra" },
+      {
+        name: "description",
+        content: "Gerencie as informações e o atendimento do vendedor de IA da sua empresa.",
+      },
+      { property: "og:title", content: "Meu vendedor de IA — Vendra" },
+      {
+        property: "og:description",
+        content: "Gerencie as informações e o atendimento do vendedor de IA da sua empresa.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: AgentPage,
 });
 
@@ -165,9 +174,7 @@ function AgentPage() {
             {used}.
           </p>
           {!canCreate ? (
-            <p className="text-sm font-medium">
-              Você chegou ao limite de vendedores do seu plano.
-            </p>
+            <p className="text-sm font-medium">Você chegou ao limite de vendedores do seu plano.</p>
           ) : null}
         </div>
 
@@ -186,7 +193,14 @@ function AgentPage() {
                 aria-pressed={selected?.id === agent.id}
               >
                 <span className="flex items-center gap-2 text-sm font-medium">
-                  {agent.avatar_url ? <img src={agent.avatar_url} alt="" className="size-8 rounded-full object-cover" /> : <span className="grid size-8 place-items-center rounded-full bg-muted">{agent.name.slice(0, 1)}</span>}
+                  <SafeImage
+                    src={agent.avatar_url}
+                    alt={`Foto de ${agent.name}`}
+                    className="size-8 shrink-0 rounded-full"
+                    fallback={
+                      <span className="text-xs font-semibold">{agent.name.slice(0, 1)}</span>
+                    }
+                  />
                   {agent.name}
                 </span>
                 <span className="block text-xs text-muted-foreground">{agent.role_title}</span>
@@ -195,11 +209,23 @@ function AgentPage() {
                 <Badge variant={agent.is_active ? "default" : "secondary"}>
                   {agent.is_active ? "Ativo" : "Pausado"}
                 </Badge>
-                <Button size="sm" variant="ghost" onClick={() => toggle.mutate(agent)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={toggle.isPending && toggle.variables?.id === agent.id}
+                  loadingText={agent.is_active ? "Pausando…" : "Ativando…"}
+                  onClick={() => toggle.mutate(agent)}
+                >
                   {agent.is_active ? "Pausar" : "Ativar"}
                 </Button>
                 {agents.length > 1 ? (
-                  <Button size="sm" variant="ghost" onClick={() => remove.mutate(agent.id)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={remove.isPending && remove.variables === agent.id}
+                    loadingText="Excluindo…"
+                    onClick={() => remove.mutate(agent.id)}
+                  >
                     Excluir
                   </Button>
                 ) : null}
@@ -222,13 +248,7 @@ function AgentPage() {
   );
 }
 
-function AgentEditor({
-  agent,
-  organizationId,
-}: {
-  agent: AgentRow;
-  organizationId: string;
-}) {
+function AgentEditor({ agent, organizationId }: { agent: AgentRow; organizationId: string }) {
   const { data: workspace } = useWorkspace();
   const queryClient = useQueryClient();
   const business = workspace?.business;
@@ -281,14 +301,23 @@ function AgentEditor({
           greeting: agentForm.greeting || null,
           custom_instructions: agentForm.custom_instructions || null,
           handoff_rules: agentForm.handoff_rules || null,
-          avatar_url: agentForm.avatar_url.startsWith("data:") ? null : agentForm.avatar_url || null,
+          avatar_url: agentForm.avatar_url.startsWith("data:")
+            ? null
+            : agentForm.avatar_url || null,
           is_active: agent.is_active,
           adaptive_enabled: agentForm.adaptive_enabled,
         },
       });
       await persistBusiness({ data: { organizationId, ...businessForm } });
       if (agentForm.avatar_url.startsWith("data:")) {
-        await upload({ data: { organizationId, entity: "agent", entityId: agent.id, dataUrl: agentForm.avatar_url } });
+        await upload({
+          data: {
+            organizationId,
+            entity: "agent",
+            entityId: agent.id,
+            dataUrl: agentForm.avatar_url,
+          },
+        });
       }
     },
     onSuccess: () => {
@@ -321,12 +350,32 @@ function AgentEditor({
           <TabsTrigger value="regras">Regras</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="perfil" className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5">
+        <TabsContent
+          value="perfil"
+          className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5"
+        >
           <div className="space-y-2">
             <Label htmlFor="agentAvatar">Foto ou avatar</Label>
             <div className="flex items-center gap-3">
-              {agentForm.avatar_url ? <img src={agentForm.avatar_url} alt="Prévia do vendedor" className="size-14 rounded-full object-cover" /> : <div className="grid size-14 place-items-center rounded-full bg-muted">{agentForm.name.slice(0, 1)}</div>}
-              <Input id="agentAvatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => setAgentForm((current) => ({ ...current, avatar_url: String(reader.result) })); reader.readAsDataURL(file); }} />
+              <SafeImage
+                src={agentForm.avatar_url || null}
+                alt="Prévia do vendedor"
+                className="size-14 shrink-0 rounded-full"
+                fallback={<span className="font-semibold">{agentForm.name.slice(0, 1)}</span>}
+              />
+              <Input
+                id="agentAvatar"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () =>
+                    setAgentForm((current) => ({ ...current, avatar_url: String(reader.result) }));
+                  reader.readAsDataURL(file);
+                }}
+              />
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -394,7 +443,10 @@ function AgentEditor({
           </div>
         </TabsContent>
 
-        <TabsContent value="negocio" className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5">
+        <TabsContent
+          value="negocio"
+          className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5"
+        >
           {(
             [
               ["description", "Sobre o negócio"],
@@ -412,27 +464,36 @@ function AgentEditor({
                 id={field}
                 rows={2}
                 value={businessForm[field]}
-                onChange={(event) => setBusinessForm({ ...businessForm, [field]: event.target.value })}
+                onChange={(event) =>
+                  setBusinessForm({ ...businessForm, [field]: event.target.value })
+                }
               />
             </div>
           ))}
         </TabsContent>
 
-        <TabsContent value="conhecimento" className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5">
+        <TabsContent
+          value="conhecimento"
+          className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5"
+        >
           <p className="text-sm text-muted-foreground">
-            Perguntas frequentes e informações verificadas. Quando algo não estiver aqui, seu vendedor
-            avisa que vai confirmar com você em vez de inventar.
+            Perguntas frequentes e informações verificadas. Quando algo não estiver aqui, seu
+            vendedor avisa que vai confirmar com você em vez de inventar.
           </p>
           <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
             <Input
               value={knowledgeForm.title}
-              onChange={(event) => setKnowledgeForm({ ...knowledgeForm, title: event.target.value })}
+              onChange={(event) =>
+                setKnowledgeForm({ ...knowledgeForm, title: event.target.value })
+              }
               placeholder="Título"
               aria-label="Título"
             />
             <Input
               value={knowledgeForm.content}
-              onChange={(event) => setKnowledgeForm({ ...knowledgeForm, content: event.target.value })}
+              onChange={(event) =>
+                setKnowledgeForm({ ...knowledgeForm, content: event.target.value })
+              }
               placeholder="Resposta"
               aria-label="Resposta"
             />
@@ -473,7 +534,10 @@ function AgentEditor({
           </ul>
         </TabsContent>
 
-        <TabsContent value="regras" className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5">
+        <TabsContent
+          value="regras"
+          className="mt-4 space-y-4 rounded-xl border border-border bg-card p-5"
+        >
           <div className="space-y-2">
             <Label htmlFor="custom_instructions">Instruções adicionais</Label>
             <Textarea
@@ -493,7 +557,9 @@ function AgentEditor({
               id="handoff_rules"
               rows={3}
               value={agentForm.handoff_rules}
-              onChange={(event) => setAgentForm({ ...agentForm, handoff_rules: event.target.value })}
+              onChange={(event) =>
+                setAgentForm({ ...agentForm, handoff_rules: event.target.value })
+              }
               placeholder="Ex.: pedidos acima de R$ 1.000 ou reclamações."
             />
           </div>
@@ -502,7 +568,8 @@ function AgentEditor({
               <div className="min-w-0">
                 <Label htmlFor="adaptiveSeller">Vendedor Adaptativo</Label>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Ajusta o comprimento, a formalidade e o nível de detalhe conforme a conversa, sem mudar as regras da empresa.
+                  Ajusta o comprimento, a formalidade e o nível de detalhe conforme a conversa, sem
+                  mudar as regras da empresa.
                   {workspace?.entitlements?.capabilities.includes("vendedor_adaptativo_aprimorado")
                     ? " Seu plano Scale inclui a versão aprimorada, com comparações e recomendações mais avançadas."
                     : ""}
@@ -512,7 +579,9 @@ function AgentEditor({
                 <Switch
                   id="adaptiveSeller"
                   checked={agentForm.adaptive_enabled}
-                  onCheckedChange={(checked) => setAgentForm({ ...agentForm, adaptive_enabled: checked })}
+                  onCheckedChange={(checked) =>
+                    setAgentForm({ ...agentForm, adaptive_enabled: checked })
+                  }
                   aria-label="Ativar Vendedor Adaptativo"
                 />
               ) : (
@@ -524,7 +593,9 @@ function AgentEditor({
                 <Link to="/app/assinatura">Conhecer os planos com Vendedor Adaptativo</Link>
               </Button>
             ) : (
-              <p className="mt-2 text-xs text-muted-foreground">Salve as alterações para aplicar esta escolha.</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Salve as alterações para aplicar esta escolha.
+              </p>
             )}
           </div>
 

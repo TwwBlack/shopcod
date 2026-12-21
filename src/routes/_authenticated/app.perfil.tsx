@@ -4,10 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 
 import { PageHeader } from "@/components/app/states";
-import {
-  PasswordRequirements,
-  isPasswordValid,
-} from "@/components/auth/password-requirements";
+import { PasswordRequirements, isPasswordValid } from "@/components/auth/password-requirements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -26,7 +23,10 @@ export const Route = createFileRoute("/_authenticated/app/perfil")({
       { title: "Meu perfil — Vendra" },
       { name: "description", content: "Gerencie seus dados, contato, empresa e senha da conta." },
       { property: "og:title", content: "Meu perfil — Vendra" },
-      { property: "og:description", content: "Gerencie seus dados, contato, empresa e senha da conta." },
+      {
+        property: "og:description",
+        content: "Gerencie seus dados, contato, empresa e senha da conta.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -132,7 +132,9 @@ function ProfilePage() {
       void queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
       void refreshWorkspace();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Não conseguimos salvar. Tente novamente.");
+      setNotice(
+        error instanceof Error ? error.message : "Não conseguimos salvar. Tente novamente.",
+      );
     } finally {
       setSaving(false);
     }
@@ -147,7 +149,10 @@ function ProfilePage() {
     if (error) {
       const raw = error.message.toLowerCase();
       setNotice(
-        raw.includes("weak") || raw.includes("pwned") || raw.includes("leak") || raw.includes("compromis")
+        raw.includes("weak") ||
+          raw.includes("pwned") ||
+          raw.includes("leak") ||
+          raw.includes("compromis")
           ? "Essa senha é muito comum e já apareceu em vazamentos. Escolha outra senha."
           : raw.includes("characters") || raw.includes("should be at least")
             ? "Use uma senha com pelo menos 8 caracteres."
@@ -165,12 +170,20 @@ function ProfilePage() {
 
   return (
     <div>
-      <PageHeader title="Meu perfil" description="Seus dados, contato e informações da sua conta." />
+      <PageHeader
+        title="Meu perfil"
+        description="Seus dados, contato e informações da sua conta."
+      />
 
       <section className="mb-6 rounded-xl border border-border bg-card p-5">
         <h2 className="text-base font-semibold">Dados pessoais</h2>
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          <UserProfileAvatar name={name} email={profile.data?.email ?? null} url={avatarUrl} className="size-16 text-xl" />
+          <UserProfileAvatar
+            name={name}
+            email={profile.data?.email ?? null}
+            url={avatarUrl}
+            className="size-16 text-xl"
+          />
           <div className="min-w-0 flex-1 space-y-2">
             <Label htmlFor="avatar">Foto de perfil</Label>
             <Input
@@ -189,7 +202,8 @@ function ProfilePage() {
                 }
                 const reader = new FileReader();
                 reader.onload = () => setAvatarPreview(String(reader.result));
-                reader.onerror = () => setNotice("Não conseguimos ler a imagem. Escolha outro arquivo.");
+                reader.onerror = () =>
+                  setNotice("Não conseguimos ler a imagem. Escolha outro arquivo.");
                 reader.readAsDataURL(file);
               }}
             />
@@ -225,13 +239,21 @@ function ProfilePage() {
               onChange={(event) => setCompany(event.target.value)}
             />
             {!canEditCompany ? (
-              <p className="text-xs text-muted-foreground">Só o dono da conta pode mudar o nome da empresa.</p>
+              <p className="text-xs text-muted-foreground">
+                Só o dono da conta pode mudar o nome da empresa.
+              </p>
             ) : null}
           </div>
         </div>
 
-        <Button className="mt-4" onClick={() => void saveProfile()} disabled={saving || !organizationId}>
-          {saving ? "Salvando…" : "Salvar alterações"}
+        <Button
+          className="mt-4"
+          onClick={() => void saveProfile()}
+          loading={saving}
+          loadingText="Salvando…"
+          disabled={!organizationId}
+        >
+          Salvar alterações
         </Button>
       </section>
 
@@ -250,7 +272,9 @@ function ProfilePage() {
           ) : null}
           <InfoRow
             label="WhatsApp"
-            value={whatsappLabels[workspace?.whatsapp?.status ?? "not_configured"] ?? "Não configurado"}
+            value={
+              whatsappLabels[workspace?.whatsapp?.status ?? "not_configured"] ?? "Não configurado"
+            }
           />
           <InfoRow label="Cliente desde" value={formatDate(profile.data?.created_at)} />
           <InfoRow label="Último acesso" value={formatDateTime(profile.data?.last_login_at)} />
@@ -267,7 +291,9 @@ function ProfilePage() {
 
       <section className="mb-6 rounded-xl border border-border bg-card p-5">
         <h2 className="text-base font-semibold">Senha</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Escolha uma nova senha para entrar na sua conta.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Escolha uma nova senha para entrar na sua conta.
+        </p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <div className="w-full max-w-sm space-y-2">
             <Label htmlFor="newPassword">Nova senha</Label>
@@ -282,6 +308,8 @@ function ProfilePage() {
           <Button
             variant="outline"
             onClick={() => void changePassword()}
+            loading={saving}
+            loadingText="Alterando…"
             disabled={saving || !isPasswordValid(password)}
           >
             Trocar senha

@@ -1,6 +1,15 @@
 const DAY = 86_400_000;
 import { effectiveSubscriptionStatus } from "./subscription-state";
 
+export function expiredNoticeEntityId(
+  organizationId: string,
+  kind: "trial" | "paid",
+  end: string | null,
+) {
+  const periodKey = end ? new Date(end).toISOString() : "sem-prazo";
+  return `${organizationId}:ended:${kind}:${periodKey}`;
+}
+
 /**
  * Trial ending, renewal soon and usage-limit notices for one organization.
  * Dedupe keys (per date / per month) make repeated runs harmless, so this can
@@ -25,16 +34,22 @@ export async function runPeriodicNotices(organizationId: string) {
     if (effectiveSubscriptionStatus(sub) === "expired") {
       const trial = Boolean(sub.trial_ends_at && !sub.current_period_end);
       const end = trial ? sub.trial_ends_at : sub.current_period_end;
+      const entityId = expiredNoticeEntityId(organizationId, trial ? "trial" : "paid", end);
       await notifyOrganization(organizationId, {
         type: trial ? "trial_ended" : "plan_expired",
         title: trial ? "Seu teste grátis terminou" : "O período do seu plano terminou",
         message: "Se precisar de ajuda para continuar, fale com nossa equipe.",
         entityType: "subscription",
-        entityId: `${organizationId}:ended:${end ?? "no-deadline"}`,
+        entityId,
       });
     }
 
-    if (sub.status === "trial" && sub.trial_ends_at && sub.trial_ends_at > nowIso && sub.trial_ends_at <= soon) {
+    if (
+      sub.status === "trial" &&
+      sub.trial_ends_at &&
+      sub.trial_ends_at > nowIso &&
+      sub.trial_ends_at <= soon
+    ) {
       await notifyOrganization(organizationId, {
         type: "trial_ending",
         title: "Teste grátis próximo do fim",

@@ -27,6 +27,7 @@ type Product = {
   promo_price_cents: number | null;
   payment_link: string | null;
   is_available: boolean;
+  status?: "active" | "draft" | "archived";
   category: string | null;
   extra_info?: string | null;
 };
@@ -61,8 +62,14 @@ export function buildSystemPrompt(input: {
 }) {
   const { companyName, agent, business, products, knowledge } = input;
 
-  const catalog = products.length
-    ? products
+  const availableProducts = products.filter(
+    (product) => product.is_available && (!product.status || product.status === "active"),
+  );
+  const unavailableProducts = products.filter(
+    (product) => !product.is_available || (product.status && product.status !== "active"),
+  );
+  const catalog = availableProducts.length
+    ? availableProducts
         .map((product) => {
           const price = product.promo_price_cents
             ? `${money(product.promo_price_cents)} (promocional, de ${money(product.price_cents)})`
@@ -80,6 +87,11 @@ export function buildSystemPrompt(input: {
         })
         .join("\n")
     : "Nenhum produto cadastrado ainda.";
+  const unavailableCatalog = unavailableProducts.length
+    ? `\n\nPRODUTOS NÃO DISPONÍVEIS OU ARQUIVADOS\nNão ofereça estes produtos como disponíveis. Se o cliente perguntar, diga que não está disponível no catálogo atual.\n${unavailableProducts
+        .map((product) => `- ${product.name}`)
+        .join("\n")}`
+    : "";
 
   const businessBlock = business
     ? [
@@ -126,6 +138,7 @@ ${businessBlock}
 
 CATÁLOGO
 ${catalog}
+${unavailableCatalog}
 
 BASE DE CONHECIMENTO
 ${knowledgeBlock}

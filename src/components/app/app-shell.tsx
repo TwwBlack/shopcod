@@ -18,6 +18,7 @@ import {
   Workflow,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useState } from "react";
 
 import { isPlatformAdmin } from "@/lib/admin.functions";
 
@@ -50,7 +51,7 @@ const navItems: NavItem[] = [
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
 ];
 
-const mobileItems = navItems.slice(0, 4);
+const mobileItems: NavItem[] = [navItems[0], navItems[1], navItems[4], navItems[8]];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -64,6 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     queryFn: () => checkAdmin({ data: undefined as never }),
   });
   const isAdmin = Boolean(adminAccess.data?.admin);
+  const [signingOut, setSigningOut] = useState(false);
   const extraItems: NavItem[] = isAdmin
     ? [{ to: "/admin", label: "Administração", icon: ShieldCheck }]
     : [];
@@ -71,10 +73,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isActive = (to: string) => (to === "/app" ? pathname === "/app" : pathname.startsWith(to));
 
   async function signOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/entrar", replace: true });
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await supabase.auth.signOut();
+      navigate({ to: "/entrar", replace: true });
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -97,28 +105,34 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <item.icon className="size-4" aria-hidden />
               {item.label}
-              </Link>
-            ))}
-            {extraItems.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                  "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <item.icon className="size-4" aria-hidden />
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+            </Link>
+          ))}
+          {extraItems.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={cn(
+                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <item.icon className="size-4" aria-hidden />
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <div className="flex items-center gap-1">
             <ThemeToggle />
             <NotificationBell />
           </div>
-          <Button variant="ghost" size="sm" onClick={signOut}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void signOut()}
+            loading={signingOut}
+            loadingText="Saindo…"
+          >
             <LogOut className="size-4" aria-hidden />
             Sair
           </Button>

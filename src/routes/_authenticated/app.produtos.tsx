@@ -20,10 +20,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { formatBRL } from "@/lib/format";
 import { ProductMediaPanel } from "@/components/app/product-media-panel";
 import { MenuImportDialog } from "@/components/app/menu-import-dialog";
+import { SafeImage } from "@/components/app/safe-image";
 import {
   archiveProduct,
   deleteProducts,
@@ -34,14 +36,22 @@ import {
 } from "@/lib/products.functions";
 
 export const Route = createFileRoute("/_authenticated/app/produtos")({
-  head: () => ({ meta: [
-    { title: "Produtos — Vendra" },
-    { name: "description", content: "Gerencie o catálogo e os preços reais dos produtos da sua empresa." },
-    { property: "og:title", content: "Produtos — Vendra" },
-    { property: "og:description", content: "Gerencie o catálogo e os preços reais dos produtos da sua empresa." },
-    { property: "og:type", content: "website" },
-    { name: "twitter:card", content: "summary" },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "Produtos — Vendra" },
+      {
+        name: "description",
+        content: "Gerencie o catálogo e os preços reais dos produtos da sua empresa.",
+      },
+      { property: "og:title", content: "Produtos — Vendra" },
+      {
+        property: "og:description",
+        content: "Gerencie o catálogo e os preços reais dos produtos da sua empresa.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ProductsPage,
 });
 
@@ -55,6 +65,7 @@ type FormState = {
   category: string;
   image_url: string;
   status: "active" | "draft" | "archived";
+  is_available: boolean;
 };
 
 type Tab = "active" | "archived" | "all";
@@ -73,6 +84,7 @@ const emptyForm: FormState = {
   category: "",
   image_url: "",
   status: "active",
+  is_available: true,
 };
 
 function toCents(value: string) {
@@ -93,13 +105,25 @@ function ProductsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<{ ids: string[]; label: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [archiving, setArchiving] = useState(false);
   const [tab, setTab] = useState<Tab>("active");
-  const [pendingAction, setPendingAction] = useState<
-    { kind: "archive" | "restore"; id: string; name: string } | null
-  >(null);
+  const [pendingAction, setPendingAction] = useState<{
+    kind: "archive" | "restore";
+    id: string;
+    name: string;
+  } | null>(null);
   const duplicate = useServerFn(duplicateProduct);
   const upload = useServerFn(uploadMedia);
   const removeImage = useServerFn(removeMedia);
+  const duplicateMutation = useMutation({
+    mutationFn: (productId: string) =>
+      duplicate({ data: { id: productId, organizationId: organizationId! } }),
+    onSuccess: () => {
+      toast.success("Produto duplicado.");
+      invalidate();
+    },
+    onError: (mutationError: Error) => toast.error(mutationError.message),
+  });
 
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
@@ -133,12 +157,19 @@ function ProductsPage() {
           sku: null,
           image_url: form.image_url.startsWith("data:") ? null : form.image_url || null,
           status: form.status,
-          is_available: true,
+          is_available: form.is_available,
           extra_info: null,
         },
       });
       if (form.image_url.startsWith("data:")) {
-        await upload({ data: { organizationId: organizationId!, entity: "product", entityId: result.id, dataUrl: form.image_url } });
+        await upload({
+          data: {
+            organizationId: organizationId!,
+            entity: "product",
+            entityId: result.id,
+            dataUrl: form.image_url,
+          },
+        });
       }
       return result;
     },
@@ -158,21 +189,25 @@ function ProductsPage() {
         description="Seu vendedor só fala do que estiver cadastrado aqui."
         action={
           <div className="flex flex-wrap gap-2">
-          <MenuImportDialog organizationId={organizationId} />
-          <Button
-            onClick={() => {
-              setForm(emptyForm);
-              setError(null);
-              setOpen(true);
-            }}
-          >
-            Adicionar produto
-          </Button>
+            <MenuImportDialog organizationId={organizationId} />
+            <Button
+              onClick={() => {
+                setForm(emptyForm);
+                setError(null);
+                setOpen(true);
+              }}
+            >
+              Adicionar produto
+            </Button>
           </div>
         }
       />
 
-      <div role="tablist" aria-label="Filtrar produtos" className="mb-3 inline-flex rounded-lg border border-border bg-card p-1">
+      <div
+        role="tablist"
+        aria-label="Filtrar produtos"
+        className="mb-3 inline-flex rounded-lg border border-border bg-card p-1"
+      >
         {tabs.map((item) => (
           <button
             key={item.value}
@@ -181,7 +216,9 @@ function ProductsPage() {
             aria-selected={tab === item.value}
             onClick={() => setTab(item.value)}
             className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              tab === item.value ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+              tab === item.value
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {item.label}
@@ -213,132 +250,147 @@ function ProductsPage() {
               ? "Produtos arquivados aparecem aqui e podem ser restaurados quando quiser."
               : "Cadastre o que você vende para que seu vendedor possa recomendar e enviar o link de pagamento."
           }
-          action={tab === "archived" ? undefined : <Button onClick={() => setOpen(true)}>Adicionar produto</Button>}
+          action={
+            tab === "archived" ? undefined : (
+              <Button onClick={() => setOpen(true)}>Adicionar produto</Button>
+            )
+          }
         />
       ) : (
         <>
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <label className="flex items-center gap-2 text-muted-foreground">
-            <input
-              type="checkbox"
-              className="size-4 accent-primary"
-              checked={selected.length > 0 && selected.length === products.data.length}
-              onChange={(event) => setSelected(event.target.checked ? products.data!.map((p) => p.id) : [])}
-            />
-            Selecionar todos
-          </label>
-          {selected.length ? (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={() => setDeleteTarget({ ids: selected, label: `${selected.length} produto(s)` })}
-            >
-              Excluir selecionados ({selected.length})
-            </Button>
-          ) : null}
-        </div>
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {products.data.map((product) => (
-            <li key={product.id} className="rounded-xl border border-border bg-card p-4">
-              <div className="flex items-start justify-between gap-3">
-                <input
-                  type="checkbox"
-                  aria-label={`Selecionar ${product.name}`}
-                  className="mt-1 size-4 accent-primary"
-                  checked={selected.includes(product.id)}
-                  onChange={(event) =>
-                    setSelected((prev) =>
-                      event.target.checked ? [...prev, product.id] : prev.filter((id) => id !== product.id),
-                    )
-                  }
-                />
-                {product.image_url ? (
-                  <img src={product.image_url} alt="" className="mr-3 size-16 rounded-lg object-cover" />
-                ) : (
-                  <div className="mr-3 grid size-16 place-items-center rounded-lg bg-muted text-xs text-muted-foreground">Sem foto</div>
-                )}
-                <div className="flex-1">
-                  <p className="font-medium text-foreground">
-                    {product.name}
-                    {product.status === "archived" ? (
-                      <span className="ml-2 rounded-full border border-border px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Arquivado
-                      </span>
-                    ) : product.status === "draft" ? (
-                      <span className="ml-2 rounded-full border border-border px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Rascunho
-                      </span>
-                    ) : null}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {product.promo_price_cents
-                      ? `${formatBRL(product.promo_price_cents)} (de ${formatBRL(product.price_cents)})`
-                      : formatBRL(product.price_cents)}
-                  </p>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-muted-foreground">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={selected.length > 0 && selected.length === products.data.length}
+                onChange={(event) =>
+                  setSelected(event.target.checked ? products.data!.map((p) => p.id) : [])
+                }
+              />
+              Selecionar todos
+            </label>
+            {selected.length ? (
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() =>
+                  setDeleteTarget({ ids: selected, label: `${selected.length} produto(s)` })
+                }
+              >
+                Excluir selecionados ({selected.length})
+              </Button>
+            ) : null}
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {products.data.map((product) => (
+              <li key={product.id} className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <input
+                    type="checkbox"
+                    aria-label={`Selecionar ${product.name}`}
+                    className="mt-1 size-4 accent-primary"
+                    checked={selected.includes(product.id)}
+                    onChange={(event) =>
+                      setSelected((prev) =>
+                        event.target.checked
+                          ? [...prev, product.id]
+                          : prev.filter((id) => id !== product.id),
+                      )
+                    }
+                  />
+                  <SafeImage
+                    src={product.image_url}
+                    alt={`Foto de ${product.name}`}
+                    className="mr-3 size-16 shrink-0 rounded-lg"
+                    fallback={<span className="text-xs">Sem foto</span>}
+                  />
+                  <div className="flex-1">
+                    <p className="font-medium text-foreground">
+                      {product.name}
+                      {product.status === "archived" ? (
+                        <span className="ml-2 rounded-full border border-border px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-muted-foreground">
+                          Arquivado
+                        </span>
+                      ) : product.status === "draft" ? (
+                        <span className="ml-2 rounded-full border border-border px-1.5 py-0.5 align-middle text-[10px] uppercase tracking-wide text-muted-foreground">
+                          Rascunho
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {product.promo_price_cents
+                        ? `${formatBRL(product.promo_price_cents)} (de ${formatBRL(product.price_cents)})`
+                        : formatBRL(product.price_cents)}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              {product.description ? (
-                <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{product.description}</p>
-              ) : null}
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setForm({
-                      id: product.id,
-                      name: product.name,
-                      description: product.description ?? "",
-                      price: String(product.price_cents / 100).replace(".", ","),
-                      promo: product.promo_price_cents
-                        ? String(product.promo_price_cents / 100).replace(".", ",")
-                        : "",
-                      payment_link: product.payment_link ?? "",
-                      category: product.category ?? "",
-                      image_url: product.image_url ?? "",
-                      status: product.status,
-                    });
-                    setError(null);
-                    setOpen(true);
-                  }}
-                >
-                  Editar
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={async () => {
-                    await duplicate({ data: { id: product.id, organizationId: organizationId! } });
-                    invalidate();
-                  }}
-                >
-                  Duplicar
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setPendingAction({
-                      kind: product.status === "archived" ? "restore" : "archive",
-                      id: product.id,
-                      name: product.name,
-                    })
-                  }
-                >
-                  {product.status === "archived" ? "Restaurar produto" : "Arquivar"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive"
-                  onClick={() => setDeleteTarget({ ids: [product.id], label: product.name })}
-                >
-                  Excluir
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
+                {product.description ? (
+                  <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
+                    {product.description}
+                  </p>
+                ) : null}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setForm({
+                        id: product.id,
+                        name: product.name,
+                        description: product.description ?? "",
+                        price: String(product.price_cents / 100).replace(".", ","),
+                        promo: product.promo_price_cents
+                          ? String(product.promo_price_cents / 100).replace(".", ",")
+                          : "",
+                        payment_link: product.payment_link ?? "",
+                        category: product.category ?? "",
+                        image_url: product.image_url ?? "",
+                        status: product.status,
+                        is_available: product.is_available,
+                      });
+                      setError(null);
+                      setOpen(true);
+                    }}
+                  >
+                    Editar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={
+                      duplicateMutation.isPending && duplicateMutation.variables === product.id
+                    }
+                    loadingText="Duplicando…"
+                    onClick={() => duplicateMutation.mutate(product.id)}
+                  >
+                    Duplicar
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setPendingAction({
+                        kind: product.status === "archived" ? "restore" : "archive",
+                        id: product.id,
+                        name: product.name,
+                      })
+                    }
+                  >
+                    {product.status === "archived" ? "Restaurar produto" : "Arquivar"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => setDeleteTarget({ ids: [product.id], label: product.name })}
+                  >
+                    Excluir
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </>
       )}
 
@@ -347,15 +399,23 @@ function ProductsPage() {
         onOpenChange={(value) => !value && setDeleteTarget(null)}
         destructive
         pending={deleting}
-        title={deleteTarget && deleteTarget.ids.length > 1 ? `Excluir ${deleteTarget.ids.length} produtos?` : "Excluir este produto?"}
+        title={
+          deleteTarget && deleteTarget.ids.length > 1
+            ? `Excluir ${deleteTarget.ids.length} produtos?`
+            : "Excluir este produto?"
+        }
         description="Esta ação removerá o produto do catálogo. Registros históricos de vendas e conversas poderão ser preservados para manter a integridade do sistema."
         confirmLabel="Excluir produto"
         onConfirm={async () => {
           if (!deleteTarget) return;
           setDeleting(true);
           try {
-            await removeProducts({ data: { organizationId: organizationId!, ids: deleteTarget.ids } });
-            toast.success(deleteTarget.ids.length > 1 ? "Produtos excluídos." : "Produto excluído.");
+            await removeProducts({
+              data: { organizationId: organizationId!, ids: deleteTarget.ids },
+            });
+            toast.success(
+              deleteTarget.ids.length > 1 ? "Produtos excluídos." : "Produto excluído.",
+            );
             setSelected((prev) => prev.filter((id) => !deleteTarget.ids.includes(id)));
             setDeleteTarget(null);
             invalidate();
@@ -377,13 +437,28 @@ function ProductsPage() {
             : "O produto deixará de aparecer entre os produtos ativos, mas poderá ser restaurado posteriormente."
         }
         confirmLabel={pendingAction?.kind === "restore" ? "Restaurar" : "Arquivar"}
+        pending={archiving}
         onConfirm={async () => {
           if (!pendingAction) return;
+          setArchiving(true);
           const payload = { data: { id: pendingAction.id, organizationId: organizationId! } };
-          if (pendingAction.kind === "restore") await restore(payload);
-          else await archive(payload);
-          setPendingAction(null);
-          invalidate();
+          try {
+            if (pendingAction.kind === "restore") await restore(payload);
+            else await archive(payload);
+            toast.success(
+              pendingAction.kind === "restore" ? "Produto restaurado." : "Produto arquivado.",
+            );
+            setPendingAction(null);
+            invalidate();
+          } catch (mutationError) {
+            toast.error(
+              mutationError instanceof Error
+                ? mutationError.message
+                : "Não conseguimos concluir a ação.",
+            );
+          } finally {
+            setArchiving(false);
+          }
         }}
       />
 
@@ -396,25 +471,50 @@ function ProductsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="productImage">Foto do produto</Label>
-                          <div className="flex items-center gap-3">
-                            {form.image_url ? <img src={form.image_url} alt="Prévia do produto" className="size-16 rounded-lg object-cover" /> : <div className="grid size-16 place-items-center rounded-lg bg-muted text-xs text-muted-foreground">Sem foto</div>}
-                            <Input
-                              id="productImage"
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp,image/gif"
-                              onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                if (!file) return;
-                                const reader = new FileReader();
-                                reader.onload = () => setForm((current) => ({ ...current, image_url: String(reader.result) }));
-                                reader.readAsDataURL(file);
-                              }}
-                            />
-                            {form.id && form.image_url ? <Button type="button" size="sm" variant="ghost" onClick={() => { void removeImage({ data: { organizationId: organizationId!, entity: "product", entityId: form.id! } }); setForm({ ...form, image_url: "" }); }}>Remover</Button> : null}
-                          </div>
-                        </div>
+            <div className="space-y-2">
+              <Label htmlFor="productImage">Foto do produto</Label>
+              <div className="flex items-center gap-3">
+                <SafeImage
+                  src={form.image_url || null}
+                  alt="Prévia do produto"
+                  fit="contain"
+                  className="size-16 shrink-0 rounded-lg"
+                  fallback={<span className="text-xs">Sem foto</span>}
+                />
+                <Input
+                  id="productImage"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () =>
+                      setForm((current) => ({ ...current, image_url: String(reader.result) }));
+                    reader.readAsDataURL(file);
+                  }}
+                />
+                {form.id && form.image_url ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      void removeImage({
+                        data: {
+                          organizationId: organizationId!,
+                          entity: "product",
+                          entityId: form.id!,
+                        },
+                      });
+                      setForm({ ...form, image_url: "" });
+                    }}
+                  >
+                    Remover
+                  </Button>
+                ) : null}
+              </div>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="name">Nome</Label>
               <Input
@@ -470,7 +570,29 @@ function ProductsPage() {
                 onChange={(event) => setForm({ ...form, category: event.target.value })}
               />
             </div>
-            {form.id && organizationId ? <ProductMediaPanel organizationId={organizationId} productId={form.id} /> : <p className="text-xs text-muted-foreground">Salve o produto para cadastrar várias fotos, vídeos e documentos.</p>}
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+              <div>
+                <Label htmlFor="productAvailable">Disponível para venda</Label>
+                <p className="text-xs text-muted-foreground">
+                  Desative para o Vendedor IA não recomendar nem oferecer este produto.
+                </p>
+              </div>
+              <Switch
+                id="productAvailable"
+                checked={form.is_available}
+                onCheckedChange={(checked) =>
+                  setForm((current) => ({ ...current, is_available: checked }))
+                }
+                aria-label="Produto disponível para venda"
+              />
+            </div>
+            {form.id && organizationId ? (
+              <ProductMediaPanel organizationId={organizationId} productId={form.id} />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Salve o produto para cadastrar várias fotos, vídeos e documentos.
+              </p>
+            )}
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}

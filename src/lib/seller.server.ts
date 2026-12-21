@@ -47,17 +47,20 @@ async function refreshSummary(organizationId: string, conversationId: string) {
     .from("conversation_messages")
     .select("author, content, transcription, message_type")
     .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: false }).order("id", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(24);
   const recent = (rows ?? []).reverse();
   if (!recent.length) return;
 
   const transcript = recent
     .map((item) => {
-      const author = item.author === "customer" ? "Cliente" : item.author === "ai" ? "Vendedor" : "Equipe";
-      const content = item.message_type === "audio" && item.transcription
-        ? `${item.content}\nTranscrição: ${item.transcription}`
-        : item.content;
+      const author =
+        item.author === "customer" ? "Cliente" : item.author === "ai" ? "Vendedor" : "Equipe";
+      const content =
+        item.message_type === "audio" && item.transcription
+          ? `${item.content}\nTranscrição: ${item.transcription}`
+          : item.content;
       return `${author}: ${content}`;
     })
     .join("\n");
@@ -87,15 +90,33 @@ Não infira dados pessoais, não rotule personalidade e não invente nada. Escre
  * Shared real seller pipeline for test conversations and WhatsApp text messages.
  * Callers authenticate the user or verify the provider webhook before invoking it.
  */
-export async function processSellerMessage(input: SellerMessageInput): Promise<SellerMessageResult> {
+export async function processSellerMessage(
+  input: SellerMessageInput,
+): Promise<SellerMessageResult> {
   const token = crypto.randomUUID();
-  const { data: claimed, error } = await supabaseAdmin.rpc("claim_seller_conversation", { p_organization_id: input.organizationId, p_conversation_id: input.conversationId, p_token: token });
-  if (error || !claimed) throw new Error("Esta conversa já está processando uma mensagem. Tente novamente em instantes.");
-  try { return await processClaimedSellerMessage(input); }
-  finally { await supabaseAdmin.rpc("release_seller_conversation", { p_organization_id: input.organizationId, p_conversation_id: input.conversationId, p_token: token }); }
+  const { data: claimed, error } = await supabaseAdmin.rpc("claim_seller_conversation", {
+    p_organization_id: input.organizationId,
+    p_conversation_id: input.conversationId,
+    p_token: token,
+  });
+  if (error || !claimed)
+    throw new Error(
+      "Esta conversa já está processando uma mensagem. Tente novamente em instantes.",
+    );
+  try {
+    return await processClaimedSellerMessage(input);
+  } finally {
+    await supabaseAdmin.rpc("release_seller_conversation", {
+      p_organization_id: input.organizationId,
+      p_conversation_id: input.conversationId,
+      p_token: token,
+    });
+  }
 }
 
-async function processClaimedSellerMessage(input: SellerMessageInput): Promise<SellerMessageResult> {
+async function processClaimedSellerMessage(
+  input: SellerMessageInput,
+): Promise<SellerMessageResult> {
   const text = input.message?.trim() ?? "";
   if (!text && !input.media) throw new Error("Escreva uma mensagem ou escolha uma mídia.");
 
@@ -114,7 +135,9 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
 
   const { data: conversation } = await supabaseAdmin
     .from("conversations")
-    .select("id, organization_id, agent_id, lead_id, mode, is_simulation, summary, summary_message_count, communication_preferences")
+    .select(
+      "id, organization_id, agent_id, lead_id, mode, is_simulation, summary, summary_message_count, communication_preferences",
+    )
     .eq("id", input.conversationId)
     .eq("organization_id", input.organizationId)
     .maybeSingle();
@@ -144,13 +167,14 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
     parsedMedia = parseMediaDataUrl(input.media.dataUrl, input.media.kind);
   }
 
-  const fallbackContent = input.media?.kind === "audio"
-    ? "Áudio enviado pelo cliente."
-    : input.media?.kind === "image"
-      ? "Imagem enviada pelo cliente."
-      : input.media?.kind === "video"
-        ? "Vídeo enviado pelo cliente."
-        : "";
+  const fallbackContent =
+    input.media?.kind === "audio"
+      ? "Áudio enviado pelo cliente."
+      : input.media?.kind === "image"
+        ? "Imagem enviada pelo cliente."
+        : input.media?.kind === "video"
+          ? "Vídeo enviado pelo cliente."
+          : "";
 
   const { data: incoming, error: incomingError } = await supabaseAdmin
     .from("conversation_messages")
@@ -203,9 +227,10 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
         .update({
           media_path: mediaPath,
           transcription: transcription ?? null,
-          content: input.media.kind === "audio" && transcription && !text
-            ? `Áudio transcrito: ${transcription}`
-            : text || fallbackContent,
+          content:
+            input.media.kind === "audio" && transcription && !text
+              ? `Áudio transcrito: ${transcription}`
+              : text || fallbackContent,
         })
         .eq("id", incoming.id)
         .eq("organization_id", input.organizationId);
@@ -232,22 +257,42 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
     }
 
     const [businessRes, productsRes, knowledgeRes, orgRes, historyRes] = await Promise.all([
-      supabaseAdmin.from("business_profiles").select("*").eq("organization_id", input.organizationId).maybeSingle(),
+      supabaseAdmin
+        .from("business_profiles")
+        .select("*")
+        .eq("organization_id", input.organizationId)
+        .maybeSingle(),
       supabaseAdmin
         .from("products")
-        .select("id, name, description, price_cents, promo_price_cents, payment_link, is_available, category, extra_info")
+        .select(
+          "id, name, description, price_cents, promo_price_cents, payment_link, is_available, status, category, extra_info",
+        )
         .eq("organization_id", input.organizationId)
-        .eq("status", "active")
         .limit(50),
-      supabaseAdmin.from("knowledge_entries").select("title, content").eq("organization_id", input.organizationId).limit(50),
-      supabaseAdmin.from("organizations").select("name").eq("id", input.organizationId).maybeSingle(),
+      supabaseAdmin
+        .from("knowledge_entries")
+        .select("title, content")
+        .eq("organization_id", input.organizationId)
+        .limit(50),
+      supabaseAdmin
+        .from("organizations")
+        .select("name")
+        .eq("id", input.organizationId)
+        .maybeSingle(),
       supabaseAdmin
         .from("conversation_messages")
         .select("id, author, content, message_type, transcription")
         .eq("conversation_id", input.conversationId)
-        .order("created_at", { ascending: false }).order("id", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(20),
     ]);
+
+    if (productsRes.error) {
+      throw new Error(
+        "Não conseguimos consultar o catálogo agora. Não confirme disponibilidade de produto até a consulta funcionar.",
+      );
+    }
 
     const history = (historyRes.data ?? []).reverse();
     const { buildAdaptiveInstruction, deriveCommunicationPreferences, resolveAdaptiveMode } =
@@ -268,6 +313,9 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
     }
 
     const { buildSystemPrompt } = await import("@/lib/ai/prompt.server");
+    const availableCatalogProducts = (productsRes.data ?? []).filter(
+      (product) => product.status === "active" && product.is_available,
+    );
     const basePrompt = buildSystemPrompt({
       companyName: orgRes.data?.name ?? "a empresa",
       agent,
@@ -277,21 +325,51 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
     });
     const memoryPrompt = `\n\nMEMÓRIA PERSISTENTE DESTA CONVERSA\n${conversation.summary ?? "Ainda não há resumo; use as mensagens recentes."}\nUse este resumo como contexto, mas confirme qualquer informação comercial ausente em vez de inventar.\n\n${buildAdaptiveInstruction(adaptiveMode, preferences)}`;
 
-    const { data: catalog } = await supabaseAdmin.from("product_media").select("*").eq("organization_id", input.organizationId).order("sort_order").order("id").limit(100);
+    const { data: catalog } = await supabaseAdmin
+      .from("product_media")
+      .select("*")
+      .eq("organization_id", input.organizationId)
+      .order("sort_order")
+      .order("id")
+      .limit(100);
     const { selectCatalogMedia } = await import("@/lib/product-media");
     const selectedMedia = entitlements.capabilities.includes("midias_catalogo")
-      ? selectCatalogMedia(input.organizationId, transcription ?? text, history.filter(item => item.id !== incoming.id).slice(-6).map(item => item.content).join(" "), productsRes.data ?? [], catalog ?? []) : [];
-    const mediaInstruction = selectedMedia.length ? `\nArquivos reais selecionados para anexar à resposta: ${selectedMedia.map(m => m.description ?? m.kind).join(", ")}. Não diga que já foram entregues.` : "\nNenhuma mídia foi selecionada. Não prometa envio de fotos, vídeos ou documentos; se o cliente pediu, esclareça o produto ou informe que não há arquivo cadastrado disponível.";
+      ? selectCatalogMedia(
+          input.organizationId,
+          transcription ?? text,
+          history
+            .filter((item) => item.id !== incoming.id)
+            .slice(-6)
+            .map((item) => item.content)
+            .join(" "),
+          availableCatalogProducts,
+          catalog ?? [],
+        )
+      : [];
+    const mediaInstruction = selectedMedia.length
+      ? `\nArquivos reais selecionados para anexar à resposta: ${selectedMedia.map((m) => m.description ?? m.kind).join(", ")}. Não diga que já foram entregues.`
+      : "\nNenhuma mídia foi selecionada. Não prometa envio de fotos, vídeos ou documentos; se o cliente pediu, esclareça o produto ou informe que não há arquivo cadastrado disponível.";
     const { generateReply } = await import("@/lib/ai/provider.server");
     const result = await generateReply([
       { role: "system", content: `${basePrompt}${memoryPrompt}${mediaInstruction}` },
       ...history.map((item) => ({
         role: item.author === "customer" ? ("user" as const) : ("assistant" as const),
-        content: item.message_type === "audio" && item.transcription
-          ? `${item.content}\nTranscrição do áudio: ${item.transcription}`
-          : item.content,
-        ...(item.id === incoming.id && input.media && (input.media.kind === "image" || input.media.kind === "video")
-          ? { attachments: [{ kind: input.media.kind, dataUrl: input.media.dataUrl, mimeType: parsedMedia!.mimeType }] }
+        content:
+          item.message_type === "audio" && item.transcription
+            ? `${item.content}\nTranscrição do áudio: ${item.transcription}`
+            : item.content,
+        ...(item.id === incoming.id &&
+        input.media &&
+        (input.media.kind === "image" || input.media.kind === "video")
+          ? {
+              attachments: [
+                {
+                  kind: input.media.kind,
+                  dataUrl: input.media.dataUrl,
+                  mimeType: parsedMedia!.mimeType,
+                },
+              ],
+            }
           : {}),
       })),
     ]);
@@ -315,30 +393,55 @@ async function processClaimedSellerMessage(input: SellerMessageInput): Promise<S
       })
       .select("id")
       .single();
-    if (outgoingError || !outgoing) throw new Error("A resposta foi gerada, mas não conseguimos salvá-la.");
+    if (outgoingError || !outgoing)
+      throw new Error("A resposta foi gerada, mas não conseguimos salvá-la.");
 
     const outgoingMessageIds = [outgoing.id];
     for (const media of selectedMedia) {
-      const { data: attached, error } = await supabaseAdmin.from("conversation_messages").insert({
-        organization_id: input.organizationId, conversation_id: input.conversationId, agent_id: agent.id, lead_id: conversation.lead_id,
-        author: "ai", direction: "outgoing", message_type: media.mime_type.startsWith("image/") ? "image" : media.kind === "video" ? "video" : "document",
-        processing_status: "processed", response_message_id: incoming.id, content: media.description ?? "Arquivo do catálogo",
-        media_path: media.storage_path, media_mime_type: media.mime_type, media_size_bytes: media.size_bytes,
-        is_simulated: conversation.is_simulation, provider_status: conversation.is_simulation ? "processed" : "pending",
-      }).select("id").single();
+      const { data: attached, error } = await supabaseAdmin
+        .from("conversation_messages")
+        .insert({
+          organization_id: input.organizationId,
+          conversation_id: input.conversationId,
+          agent_id: agent.id,
+          lead_id: conversation.lead_id,
+          author: "ai",
+          direction: "outgoing",
+          message_type: media.mime_type.startsWith("image/")
+            ? "image"
+            : media.kind === "video"
+              ? "video"
+              : "document",
+          processing_status: "processed",
+          response_message_id: incoming.id,
+          content: media.description ?? "Arquivo do catálogo",
+          media_path: media.storage_path,
+          media_mime_type: media.mime_type,
+          media_size_bytes: media.size_bytes,
+          is_simulated: conversation.is_simulation,
+          provider_status: conversation.is_simulation ? "processed" : "pending",
+        })
+        .select("id")
+        .single();
       if (error || !attached) throw new Error("Não conseguimos registrar o arquivo selecionado.");
       outgoingMessageIds.push(attached.id);
     }
     await Promise.all([
       supabaseAdmin
         .from("conversation_messages")
-        .update({ processing_status: "processed", provider_status: "processed", status_updated_at: new Date().toISOString() })
+        .update({
+          processing_status: "processed",
+          provider_status: "processed",
+          status_updated_at: new Date().toISOString(),
+        })
         .eq("id", incoming.id),
       supabaseAdmin
         .from("conversations")
         .update({ last_message_at: new Date().toISOString() })
         .eq("id", input.conversationId),
-      supabaseAdmin.from("usage_records").insert({ organization_id: input.organizationId, metric: "ai_respostas", quantity: 1 }),
+      supabaseAdmin
+        .from("usage_records")
+        .insert({ organization_id: input.organizationId, metric: "ai_respostas", quantity: 1 }),
     ]);
 
     try {

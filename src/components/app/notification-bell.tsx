@@ -62,7 +62,14 @@ export function NotificationBell({ className }: { className?: string }) {
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
           <p className="text-sm font-semibold">Notificações</p>
           <div className="flex gap-1">
-            <Button size="sm" variant="ghost" disabled={!unread || read.isPending} onClick={() => read.mutate(undefined)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={read.isPending}
+              loadingText="Marcando…"
+              disabled={!unread}
+              onClick={() => read.mutate(undefined)}
+            >
               Marcar todas como lidas
             </Button>
           </div>
@@ -71,10 +78,18 @@ export function NotificationBell({ className }: { className?: string }) {
           {query.isLoading ? (
             <li className="p-4 text-sm text-muted-foreground">Carregando…</li>
           ) : !items.length ? (
-            <li className="p-6 text-center text-sm text-muted-foreground">Nenhuma notificação por aqui.</li>
+            <li className="p-6 text-center text-sm text-muted-foreground">
+              Nenhuma notificação por aqui.
+            </li>
           ) : (
             items.map((item) => (
-              <li key={item.id} className={cn("group border-b border-border last:border-0", !item.read_at && "bg-primary/5")}>
+              <li
+                key={item.id}
+                className={cn(
+                  "group border-b border-border last:border-0",
+                  !item.read_at && "bg-primary/5",
+                )}
+              >
                 <div className="flex gap-2 px-3 py-2.5">
                   <button
                     type="button"
@@ -88,19 +103,40 @@ export function NotificationBell({ className }: { className?: string }) {
                     }}
                   >
                     <p className="flex items-center gap-2 text-sm font-medium">
-                      {!item.read_at ? <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Não lida" /> : null}
+                      {!item.read_at ? (
+                        <span
+                          className="size-2 shrink-0 rounded-full bg-primary"
+                          aria-label="Não lida"
+                        />
+                      ) : null}
                       <span className="truncate">{item.title}</span>
                     </p>
-                    {item.message ? <p className="mt-0.5 text-xs text-muted-foreground">{item.message}</p> : null}
-                    <p className="mt-1 text-[11px] text-muted-foreground">{relativeTime(item.created_at)}</p>
+                    {item.message ? (
+                      <p className="mt-0.5 text-xs text-muted-foreground">{item.message}</p>
+                    ) : null}
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {relativeTime(item.created_at)}
+                    </p>
                   </button>
                   <div className="flex shrink-0 flex-col gap-1">
                     {!item.read_at ? (
-                      <Button size="icon" variant="ghost" className="size-7" aria-label="Marcar como lida" onClick={() => read.mutate([item.id])}>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-7"
+                        aria-label="Marcar como lida"
+                        onClick={() => read.mutate([item.id])}
+                      >
                         <Check className="size-3.5" aria-hidden />
                       </Button>
                     ) : null}
-                    <Button size="icon" variant="ghost" className="size-7" aria-label="Excluir notificação" onClick={() => clear.mutate({ ids: [item.id] })}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-7"
+                      aria-label="Excluir notificação"
+                      onClick={() => clear.mutate({ ids: [item.id] })}
+                    >
                       <Trash2 className="size-3.5" aria-hidden />
                     </Button>
                   </div>
