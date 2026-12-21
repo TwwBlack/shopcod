@@ -1,17 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageSquare, Trash2 } from "lucide-react";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
-import { SellerTestComposer } from "@/components/app/seller-test-composer";
-import { listProducts } from "@/lib/products.functions";
-import { useState } from "react";
+import { Loader2, MessageSquare, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { MessageMedia } from "@/components/app/message-media";
+import { SellerTestComposer } from "@/components/app/seller-test-composer";
 import { EmptyState, ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { relativeTime } from "@/lib/format";
+import { visibleMessageText } from "@/lib/media-validation";
+import type { IncomingMediaKind } from "@/lib/multimodal";
+import { listProducts } from "@/lib/products.functions";
+import { cn } from "@/lib/utils";
 import {
   deleteSimulations,
   getConversation,
@@ -34,6 +39,24 @@ export const Route = createFileRoute("/_authenticated/app/conversas")({
   ] }),
   component: ConversationsPage,
 });
+
+type Processing = "text" | IncomingMediaKind;
+
+function processingLabel(kind: Processing) {
+  switch (kind) {
+    case "audio":
+      return "Vendedor transcrevendo o áudio…";
+    case "image":
+      return "Vendedor analisando a imagem…";
+    case "video":
+      return "Vendedor analisando o vídeo…";
+    default:
+      return "Vendedor digitando…";
+  }
+}
+
+// A URL assinada das mídias vale 5 minutos; renovar um pouco antes evita links vencidos.
+const SIGNED_URL_REFRESH_MS = 4 * 60 * 1000;
 
 function ConversationsPage() {
   const { data: workspace } = useWorkspace();
@@ -58,6 +81,8 @@ function ConversationsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [processing, setProcessing] = useState<Processing | null>(null);
+  const messageList = useRef<HTMLUListElement>(null);
 
   const conversations = useQuery({
     queryKey: ["conversations", organizationId],
@@ -68,14 +93,25 @@ function ConversationsPage() {
   const thread = useQuery({
     queryKey: ["conversation", selected],
     enabled: Boolean(selected && organizationId),
+    refetchInterval: SIGNED_URL_REFRESH_MS,
     queryFn: () => fetchOne({ data: { conversationId: selected!, organizationId: organizationId! } }),
   });
 
-  const refreshThread = () => {
-    void queryClient.invalidateQueries({ queryKey: ["conversation", selected] });
-    void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-    void queryClient.invalidateQueries({ queryKey: ["workspace"] });
-  };
+  const messageCount = thread.data?.messages.length ?? 0;
+
+  // Mantém a última mensagem (ou o indicador "digitando") à vista.
+  useEffect(() => {
+    const list = messageList.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messageCount, processing, selected]);
+
+  // Devolve a promessa para a mutação esperar a lista atualizar antes de liberar o envio.
+  const refreshThread = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["conversation", selected] }),
+      queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+      queryClient.invalidateQueries({ queryKey: ["workspace"] }),
+    ]);
 
   const send = useMutation({
     mutationFn: async (input: {
@@ -90,20 +126,27 @@ function ConversationsPage() {
       if (!input.message.trim()) throw new Error("Escreva sua resposta.");
       return sendAsHuman({ data: payload });
     },
-    onSuccess: () => {
-      setMessage("");
+    onMutate: (input) => {
       setError(null);
-      refreshThread();
+      if (thread.data?.conversation.mode === "ai") setProcessing(input.media?.kind ?? "text");
+    },
+    onSuccess: async () => {
+      setMessage("");
+      await refreshThread();
     },
     onError: (mutationError: Error) => setError(mutationError.message),
+    onSettled: () => setProcessing(null),
   });
 
   const startNew = useMutation({
     mutationFn: () => create({ data: { organizationId: organizationId! } }),
     onSuccess: (result) => {
       setSelected(result.conversationId);
-      refreshThread();
+      setError(null);
+      setNotice(null);
+      void refreshThread();
     },
+    onError: (mutationError: Error) => toast.error(mutationError.message),
   });
 
   const conversation = thread.data?.conversation;
@@ -123,7 +166,9 @@ function ConversationsPage() {
       if (target === "all" || target === selected) setSelected(null);
       queryClient.removeQueries({ queryKey: ["conversation"] });
       setToDelete(null);
-      refreshThread();
+      setError(null);
+      toast.success(target === "all" ? "Simulações excluídas." : "Simulação excluída.");
+      void refreshThread();
     },
     onError: (mutationError: Error) => {
       setToDelete(null);
@@ -145,7 +190,7 @@ function ConversationsPage() {
       setSaleProduct("");
       setNotice("Venda registrada.");
       void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      refreshThread();
+      void refreshThread();
     },
     onError: (mutationError: Error) => setError(mutationError.message),
   });
@@ -159,7 +204,7 @@ function ConversationsPage() {
         action={
           <div className="flex flex-wrap gap-2">
             {hasSimulations ? (
-              <Button variant="outline" onClick={() => setToDelete("all")}>
+              <Button variant="outline" onClick={() => setToDelete("all")} disabled={send.isPending}>
                 Excluir simulações
               </Button>
             ) : null}
@@ -170,8 +215,8 @@ function ConversationsPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-        <div className="rounded-xl border border-border bg-card p-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="min-w-0 rounded-xl border border-border bg-card p-2">
           {conversations.isLoading ? (
             <LoadingState rows={3} />
           ) : conversations.isError ? (
@@ -194,7 +239,11 @@ function ConversationsPage() {
                 <li key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setSelected(item.id)}
+                    onClick={() => {
+                      setSelected(item.id);
+                      setError(null);
+                      setNotice(null);
+                    }}
                     className={`w-full rounded-lg px-3 py-2 text-left text-sm transition-colors ${
                       selected === item.id ? "bg-primary/10 text-primary" : "hover:bg-muted"
                     }`}
@@ -221,7 +270,7 @@ function ConversationsPage() {
           )}
         </div>
 
-        <div className="flex min-h-[420px] flex-col rounded-xl border border-border bg-card">
+        <div className="flex min-h-[420px] min-w-0 flex-col rounded-xl border border-border bg-card">
           {!selected ? (
             <div className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
               Escolha uma conversa ao lado ou inicie um teste.
@@ -229,6 +278,13 @@ function ConversationsPage() {
           ) : thread.isLoading ? (
             <div className="p-4">
               <LoadingState rows={3} />
+            </div>
+          ) : thread.isError ? (
+            <div className="p-4">
+              <ErrorState
+                title="Não conseguimos carregar esta conversa agora."
+                onRetry={() => void thread.refetch()}
+              />
             </div>
           ) : (
             <>
@@ -245,7 +301,13 @@ function ConversationsPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                 {conversation?.is_simulation ? (
-                  <Button size="sm" variant="ghost" onClick={() => setToDelete(selected)} aria-label="Excluir simulação">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setToDelete(selected)}
+                    disabled={send.isPending}
+                    aria-label="Excluir simulação"
+                  >
                     <Trash2 className="size-4" aria-hidden />
                     Excluir
                   </Button>
@@ -257,15 +319,24 @@ function ConversationsPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={send.isPending}
                   onClick={async () => {
-                    await changeMode({
-                      data: {
-                        organizationId: organizationId!,
-                        conversationId: selected,
-                        mode: conversation?.mode === "ai" ? "human" : "ai",
-                      },
-                    });
-                    refreshThread();
+                    try {
+                      await changeMode({
+                        data: {
+                          organizationId: organizationId!,
+                          conversationId: selected,
+                          mode: conversation?.mode === "ai" ? "human" : "ai",
+                        },
+                      });
+                      await refreshThread();
+                    } catch (modeError) {
+                      toast.error(
+                        modeError instanceof Error
+                          ? modeError.message
+                          : "Não conseguimos alterar o atendimento. Tente novamente.",
+                      );
+                    }
                   }}
                 >
                   {conversation?.mode === "ai" ? "Assumir atendimento" : "Voltar para a IA"}
@@ -312,35 +383,64 @@ function ConversationsPage() {
               ) : null}
               {notice ? <p className="px-4 pt-2 text-sm text-success">{notice}</p> : null}
 
-              <ul className="flex-1 space-y-3 overflow-y-auto p-4" data-testid="conversation-messages">
-                {(thread.data?.messages ?? []).map((item) => (
-                  <li
-                    key={item.id}
-                    data-testid={`message-${item.author}`}
-                    className={`flex ${item.author === "customer" ? "justify-start" : "justify-end"}`}
-                  >
-                    <div
-                      className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${
-                        item.author === "customer"
-                          ? "bg-muted text-foreground"
-                          : "bg-primary text-primary-foreground"
-                      }`}
+              <ul
+                ref={messageList}
+                aria-label="Mensagens da conversa"
+                className="max-h-[60dvh] min-h-64 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4"
+                data-testid="conversation-messages"
+              >
+                {(thread.data?.messages ?? []).map((item) => {
+                  const fromCustomer = item.author === "customer";
+                  const hasMedia = Boolean(item.media_path || item.signed_media_url);
+                  const showMedia = hasMedia || (item.message_type === "audio" && Boolean(item.transcription));
+                  const text = visibleMessageText({
+                    content: item.content,
+                    hasMedia,
+                    transcription: item.transcription,
+                  });
+                  return (
+                    <li
+                      key={item.id}
+                      data-testid={`message-${item.author}`}
+                      className={cn("flex", fromCustomer ? "justify-start" : "justify-end")}
                     >
-                      {item.signed_media_url ? (
-                        item.message_type === "image" ? (
-                          <img src={item.signed_media_url} alt="Imagem enviada na conversa" loading="lazy" width={320} height={240} className="mb-2 max-h-60 w-full rounded-lg object-cover" />
-                        ) : item.message_type === "video" ? (
-                          <video src={item.signed_media_url} controls preload="none" className="mb-2 max-h-64 w-full rounded-lg" />
-                        ) : item.message_type === "audio" ? (
-                          <audio src={item.signed_media_url} controls preload="metadata" className="mb-2 w-64 max-w-full" />
-                        ) : <a href={item.signed_media_url} target="_blank" rel="noreferrer" className="mb-2 block underline">Abrir documento</a>
-                      ) : item.media_path ? (
-                        <span className="mb-2 block text-xs opacity-80">A mídia não está disponível agora.</span>
-                      ) : null}
-                      <p className="whitespace-pre-wrap break-words">{item.content}</p>
+                      <div
+                        className={cn(
+                          "min-w-0 max-w-[85%] rounded-2xl px-3 py-2 text-sm sm:max-w-[75%]",
+                          hasMedia && "w-72 sm:w-80",
+                          fromCustomer ? "bg-muted text-foreground" : "bg-primary text-primary-foreground",
+                        )}
+                      >
+                        {showMedia ? (
+                          <MessageMedia
+                            type={item.message_type}
+                            url={item.signed_media_url}
+                            mediaPath={item.media_path}
+                            mimeType={item.media_mime_type}
+                            sizeBytes={item.media_size_bytes}
+                            transcription={item.transcription}
+                            fromCustomer={fromCustomer}
+                          />
+                        ) : null}
+                        {text ? <p className="whitespace-pre-wrap break-words">{text}</p> : null}
+                        {item.processing_status === "failed" ? (
+                          <p className="mt-1 text-xs opacity-80">Não conseguimos processar esta mensagem.</p>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+                {processing ? (
+                  <li className="flex justify-end" data-testid="seller-typing">
+                    <div
+                      role="status"
+                      className="flex max-w-[85%] items-center gap-2 rounded-2xl border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground sm:max-w-[75%]"
+                    >
+                      <Loader2 className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden />
+                      <span>{processingLabel(processing)}</span>
                     </div>
                   </li>
-                ))}
+                ) : null}
               </ul>
 
               {error ? (
@@ -361,7 +461,7 @@ function ConversationsPage() {
                   className="flex gap-2 border-t border-border p-3"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (message.trim()) send.mutate({ message });
+                    if (message.trim() && !send.isPending) send.mutate({ message });
                   }}
                 >
                   <Input
@@ -383,7 +483,7 @@ function ConversationsPage() {
         open={Boolean(toDelete)}
         onOpenChange={(value) => !value && setToDelete(null)}
         title={toDelete === "all" ? "Excluir todas as simulações?" : "Excluir conversa de simulação?"}
-        description="Esta ação não poderá ser desfeita. Conversas reais do WhatsApp não são afetadas."
+        description="As mensagens e os arquivos enviados no teste serão apagados. Esta ação não poderá ser desfeita. Conversas reais do WhatsApp não são afetadas."
         confirmLabel="Excluir"
         destructive
         pending={removal.isPending}

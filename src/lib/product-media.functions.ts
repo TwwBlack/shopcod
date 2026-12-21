@@ -48,3 +48,35 @@ export const removeProductMedia = createServerFn({ method: 'POST' })
   if (error) throw new Error('Não conseguimos remover o registro do arquivo.');
   return { ok: true };
  });
+
+export const reorderProductMedia = createServerFn({ method: 'POST' })
+ .middleware([requireSupabaseAuth]).inputValidator((d: unknown) => scope.extend({
+  order: z.array(z.string().uuid()).min(1).max(100),
+ }).parse(d))
+ .handler(async ({ data, context }) => {
+  const { requireActiveAccess } = await import('@/lib/access.server');
+  await requireActiveAccess(data.organizationId);
+
+  const { data: rows, error } = await context.supabase
+    .from('product_media')
+    .select('id')
+    .eq('organization_id', data.organizationId)
+    .eq('product_id', data.productId);
+  if (error) throw new Error('Não conseguimos verificar os arquivos.');
+
+  const savedIds = new Set((rows ?? []).map((row) => row.id));
+  if (data.order.length !== savedIds.size || data.order.some((id) => !savedIds.has(id))) {
+    throw new Error('A ordem contém arquivos inválidos.');
+  }
+
+  for (let index = 0; index < data.order.length; index += 1) {
+    const { error: updateError } = await context.supabase
+      .from('product_media')
+      .update({ sort_order: index })
+      .eq('id', data.order[index])
+      .eq('organization_id', data.organizationId)
+      .eq('product_id', data.productId);
+    if (updateError) throw new Error('Não conseguimos atualizar a ordem dos arquivos.');
+  }
+  return { ok: true };
+ });
