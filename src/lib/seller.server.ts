@@ -15,7 +15,7 @@ export type SellerMessageInput = {
 };
 
 export type SellerMessageResult = {
-  status: "ok" | "human" | "duplicate";
+  status: "ok" | "human" | "duplicate" | "limit_reached";
   reply: string | null;
   incomingMessageId: string | null;
   transcription?: string;
@@ -78,6 +78,10 @@ Não infira dados pessoais, não rotule personalidade e não invente nada. Escre
       content: `Resumo anterior:\n${conversation.summary ?? "Ainda não existe."}\n\nMensagens recentes:\n${transcript}`,
     },
   ]);
+
+  await supabaseAdmin
+    .from("usage_records")
+    .insert({ organization_id: organizationId, metric: "ai_resumos", quantity: 1 });
 
   await supabaseAdmin
     .from("conversations")
@@ -201,6 +205,55 @@ async function processClaimedSellerMessage(
     return { status: "duplicate", reply: null, incomingMessageId: null };
   }
   if (incomingError || !incoming) throw new Error("Não conseguimos salvar a mensagem.");
+
+  const { data: convNotice } = await supabaseAdmin
+    .from("conversations")
+    .select("limit_notice_at")
+    .eq("id", input.conversationId)
+    .single();
+  const { getEntitlements: getEnt } = await import("@/lib/entitlements.server");
+  const entNow = await getEnt(input.organizationId);
+  const aiLimit = Number(entNow.limits["respostas_ia_mes"] ?? 0);
+  const aiUsed = await countAiUsageThisMonth(input.organizationId);
+  if (!(aiLimit > 0 && aiUsed < aiLimit)) {
+    const today = new Date().toISOString().slice(0, 10);
+    const noticeAlreadySent = convNotice?.limit_notice_at?.slice(0, 10) === today;
+    const noticeText = agent.limit_reached_message?.trim();
+    if (!noticeText || noticeAlreadySent) {
+      return { status: "limit_reached", reply: null, incomingMessageId: incoming.id } as SellerMessageResult;
+    }
+    const { data: notice, error: noticeError } = await supabaseAdmin
+      .from("conversation_messages")
+      .insert({
+        organization_id: input.organizationId,
+        conversation_id: input.conversationId,
+        agent_id: agent.id,
+        lead_id: conversation.lead_id,
+        author: "ai",
+        direction: "outgoing",
+        message_type: "text",
+        processing_status: "processed",
+        response_message_id: incoming.id,
+        content: noticeText,
+        is_simulated: conversation.is_simulation,
+        provider_status: "processed",
+        status_updated_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+    if (noticeError || !notice) throw new Error("Não conseguimos salvar o aviso de limite.");
+    await supabaseAdmin
+      .from("conversations")
+      .update({ limit_notice_at: new Date().toISOString() })
+      .eq("id", input.conversationId)
+      .eq("organization_id", input.organizationId);
+    return {
+      status: "ok",
+      reply: noticeText,
+      incomingMessageId: incoming.id,
+      outgoingMessageIds: [notice.id],
+    } as SellerMessageResult;
+  }
 
   try {
     let transcription: string | undefined;
@@ -476,4 +529,18 @@ async function processClaimedSellerMessage(
     });
     throw new Error(message);
   }
+}
+
+
+async function countAiUsageThisMonth(organizationId: string): Promise<number> {
+  const now = new Date();
+  const monthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+  const { count, error } = await supabaseAdmin
+    .from("usage_records")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", organizationId)
+    .in("metric", ["ai_respostas", "ai_resumos"])
+    .eq("period_month", monthStart);
+  if (error) throw new Error("Não conseguimos verificar o uso de IA do plano.");
+  return count ?? 0;
 }
