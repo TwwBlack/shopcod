@@ -49,6 +49,7 @@ const navItems: NavItem[] = [
   { to: "/app/perfil", label: "Meu perfil", icon: UserRound },
   { to: "/app/suporte", label: "Ajuda e sugestões", icon: LifeBuoy },
   { to: "/app/configuracoes", label: "Configurações", icon: Settings },
+  { to: "/app/ia", label: "Mensagens de IA", icon: BarChart3 },
 ];
 
 const mobileItems: NavItem[] = [navItems[0], navItems[1], navItems[3], navItems[4], navItems[8]];

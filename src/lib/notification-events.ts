@@ -36,7 +36,7 @@ export const CLIENT_EVENTS: NotificationEvent[] = [
   { type: "handoff_human", label: "Conversa transferida para atendimento humano", defaultEnabled: true },
   { type: "whatsapp_disconnected", label: "WhatsApp desconectado", defaultEnabled: true },
   { type: "whatsapp_error", label: "Erro no WhatsApp", defaultEnabled: true },
-  { type: "usage_near_limit", label: "Limite de conversas próximo", defaultEnabled: true },
+  { type: "usage_near_limit", label: "Limite de mensagens de IA próximo", defaultEnabled: true },
   { type: "usage_limit_reached", label: "Limite de uso atingido", defaultEnabled: true },
   { type: "trial_ending", label: "Teste grátis próximo do fim", defaultEnabled: true },
   { type: "trial_ended", label: "Teste grátis encerrado", defaultEnabled: true },

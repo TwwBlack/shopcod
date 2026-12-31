@@ -6,7 +6,7 @@
 
 export const LIMIT_ORDER = [
   "agentes",
-  "conversas_mes",
+  "mensagens_ia",
   "conexoes_whatsapp",
   "produtos",
   "automacoes",
@@ -17,7 +17,7 @@ export type LimitKey = (typeof LIMIT_ORDER)[number];
 
 const LIMIT_NAMES: Record<string, { one: string; many: string }> = {
   agentes: { one: "vendedor de IA", many: "vendedores de IA" },
-  conversas_mes: { one: "conversa por mês", many: "conversas por mês" },
+  mensagens_ia: { one: "mensagem de IA por mês", many: "mensagens de IA por mês" },
   conexoes_whatsapp: { one: "conexão de WhatsApp", many: "conexões de WhatsApp" },
   produtos: { one: "produto no catálogo", many: "produtos no catálogo" },
   automacoes: { one: "automação", many: "automações" },

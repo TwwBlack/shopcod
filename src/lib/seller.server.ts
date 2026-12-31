@@ -86,6 +86,8 @@ Não infira dados pessoais, não rotule personalidade e não invente nada. Escre
     .eq("organization_id", organizationId);
 }
 
+import { DEFAULT_LIMIT_MESSAGE } from "@/lib/ai-usage.functions";
+
 /**
  * Shared real seller pipeline for test conversations and WhatsApp text messages.
  * Callers authenticate the user or verify the provider webhook before invoking it.
@@ -203,6 +205,11 @@ async function processClaimedSellerMessage(
   if (incomingError || !incoming) throw new Error("Não conseguimos salvar a mensagem.");
 
   try {
+    // Sem saldo: não chama a IA (nem transcreve); envia o aviso configurado pela empresa.
+    const limit = entitlements.limits["mensagens_ia"];
+    if (conversation.mode === "ai" && limit != null && (entitlements.usage["mensagens_ia"] ?? 0) >= limit)
+      return await replyWithLimitMessage(input, conversation, agent.id, incoming.id);
+
     let transcription: string | undefined;
     let mediaPath: string | null = null;
 
@@ -476,4 +483,53 @@ async function processClaimedSellerMessage(
     });
     throw new Error(message);
   }
+}
+
+async function replyWithLimitMessage(
+  input: SellerMessageInput,
+  conversation: { lead_id: string | null; is_simulation: boolean },
+  agentId: string,
+  incomingId: string,
+): Promise<SellerMessageResult> {
+  const { data: org } = await supabaseAdmin
+    .from("organizations")
+    .select("ai_limit_message" as "name")
+    .eq("id", input.organizationId)
+    .maybeSingle();
+  const content =
+    (org as { ai_limit_message?: string | null } | null)?.ai_limit_message?.trim() ||
+    DEFAULT_LIMIT_MESSAGE;
+  await supabaseAdmin
+    .from("conversation_messages")
+    .update({ processing_status: "processed", status_updated_at: new Date().toISOString() })
+    .eq("id", incomingId);
+  // No máximo um aviso a cada 12 h por conversa, para não repetir a cada mensagem.
+  const { count } = await supabaseAdmin
+    .from("conversation_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("conversation_id", input.conversationId)
+    .eq("author", "ai")
+    .eq("content", content)
+    .gte("created_at", new Date(Date.now() - 12 * 3600_000).toISOString());
+  if (count) return { status: "human", reply: null, incomingMessageId: incomingId };
+  const { data: outgoing, error } = await supabaseAdmin
+    .from("conversation_messages")
+    .insert({
+      organization_id: input.organizationId,
+      conversation_id: input.conversationId,
+      agent_id: agentId,
+      lead_id: conversation.lead_id,
+      author: "ai",
+      direction: "outgoing",
+      message_type: "text",
+      processing_status: "processed",
+      response_message_id: incomingId,
+      content,
+      is_simulated: conversation.is_simulation,
+      provider_status: conversation.is_simulation ? "processed" : "pending",
+    })
+    .select("id")
+    .single();
+  if (error || !outgoing) throw new Error("Não conseguimos registrar o aviso automático.");
+  return { status: "ok", reply: content, incomingMessageId: incomingId, outgoingMessageIds: [outgoing.id] };
 }

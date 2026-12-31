@@ -30,6 +30,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin.index'
 import { Route as AuthenticatedAdminAssinaturasRouteImport } from './routes/_authenticated/admin.assinaturas'
 import { Route as AuthenticatedAdminConfiguracoesRouteImport } from './routes/_authenticated/admin.configuracoes'
+import { Route as AuthenticatedAdminIaRouteImport } from './routes/_authenticated/admin.ia'
 import { Route as AuthenticatedAdminNotificacoesRouteImport } from './routes/_authenticated/admin.notificacoes'
 import { Route as AuthenticatedAdminSuporteRouteImport } from './routes/_authenticated/admin.suporte'
 import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authenticated/admin.usuarios'
@@ -40,6 +41,7 @@ import { Route as AuthenticatedAppAssinaturaRouteImport } from './routes/_authen
 import { Route as AuthenticatedAppAutomacoesRouteImport } from './routes/_authenticated/app.automacoes'
 import { Route as AuthenticatedAppConfiguracoesRouteImport } from './routes/_authenticated/app.configuracoes'
 import { Route as AuthenticatedAppConversasRouteImport } from './routes/_authenticated/app.conversas'
+import { Route as AuthenticatedAppIaRouteImport } from './routes/_authenticated/app.ia'
 import { Route as AuthenticatedAppLeadsRouteImport } from './routes/_authenticated/app.leads'
 import { Route as AuthenticatedAppPerfilRouteImport } from './routes/_authenticated/app.perfil'
 import { Route as AuthenticatedAppProdutosRouteImport } from './routes/_authenticated/app.produtos'
@@ -157,6 +159,11 @@ const AuthenticatedAdminConfiguracoesRoute =
     path: '/configuracoes',
     getParentRoute: () => AuthenticatedAdminRoute,
   } as any)
+const AuthenticatedAdminIaRoute = AuthenticatedAdminIaRouteImport.update({
+  id: '/ia',
+  path: '/ia',
+  getParentRoute: () => AuthenticatedAdminRoute,
+} as any)
 const AuthenticatedAdminNotificacoesRoute =
   AuthenticatedAdminNotificacoesRouteImport.update({
     id: '/notificacoes',
@@ -216,6 +223,11 @@ const AuthenticatedAppConversasRoute =
     path: '/conversas',
     getParentRoute: () => AuthenticatedAppRoute,
   } as any)
+const AuthenticatedAppIaRoute = AuthenticatedAppIaRouteImport.update({
+  id: '/ia',
+  path: '/ia',
+  getParentRoute: () => AuthenticatedAppRoute,
+} as any)
 const AuthenticatedAppLeadsRoute = AuthenticatedAppLeadsRouteImport.update({
   id: '/leads',
   path: '/leads',
@@ -292,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/auth/callback': typeof AuthCallbackRoute
   '/admin/assinaturas': typeof AuthenticatedAdminAssinaturasRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
+  '/admin/ia': typeof AuthenticatedAdminIaRoute
   '/admin/notificacoes': typeof AuthenticatedAdminNotificacoesRoute
   '/admin/suporte': typeof AuthenticatedAdminSuporteRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
@@ -301,6 +314,7 @@ export interface FileRoutesByFullPath {
   '/app/automacoes': typeof AuthenticatedAppAutomacoesRoute
   '/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
   '/app/conversas': typeof AuthenticatedAppConversasRoute
+  '/app/ia': typeof AuthenticatedAppIaRoute
   '/app/leads': typeof AuthenticatedAppLeadsRoute
   '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/produtos': typeof AuthenticatedAppProdutosRoute
@@ -332,6 +346,7 @@ export interface FileRoutesByTo {
   '/auth/callback': typeof AuthCallbackRoute
   '/admin/assinaturas': typeof AuthenticatedAdminAssinaturasRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
+  '/admin/ia': typeof AuthenticatedAdminIaRoute
   '/admin/notificacoes': typeof AuthenticatedAdminNotificacoesRoute
   '/admin/suporte': typeof AuthenticatedAdminSuporteRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
@@ -341,6 +356,7 @@ export interface FileRoutesByTo {
   '/app/automacoes': typeof AuthenticatedAppAutomacoesRoute
   '/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
   '/app/conversas': typeof AuthenticatedAppConversasRoute
+  '/app/ia': typeof AuthenticatedAppIaRoute
   '/app/leads': typeof AuthenticatedAppLeadsRoute
   '/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/app/produtos': typeof AuthenticatedAppProdutosRoute
@@ -376,6 +392,7 @@ export interface FileRoutesById {
   '/auth/callback': typeof AuthCallbackRoute
   '/_authenticated/admin/assinaturas': typeof AuthenticatedAdminAssinaturasRoute
   '/_authenticated/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
+  '/_authenticated/admin/ia': typeof AuthenticatedAdminIaRoute
   '/_authenticated/admin/notificacoes': typeof AuthenticatedAdminNotificacoesRoute
   '/_authenticated/admin/suporte': typeof AuthenticatedAdminSuporteRoute
   '/_authenticated/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
@@ -385,6 +402,7 @@ export interface FileRoutesById {
   '/_authenticated/app/automacoes': typeof AuthenticatedAppAutomacoesRoute
   '/_authenticated/app/configuracoes': typeof AuthenticatedAppConfiguracoesRoute
   '/_authenticated/app/conversas': typeof AuthenticatedAppConversasRoute
+  '/_authenticated/app/ia': typeof AuthenticatedAppIaRoute
   '/_authenticated/app/leads': typeof AuthenticatedAppLeadsRoute
   '/_authenticated/app/perfil': typeof AuthenticatedAppPerfilRoute
   '/_authenticated/app/produtos': typeof AuthenticatedAppProdutosRoute
@@ -420,6 +438,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/admin/assinaturas'
     | '/admin/configuracoes'
+    | '/admin/ia'
     | '/admin/notificacoes'
     | '/admin/suporte'
     | '/admin/usuarios'
@@ -429,6 +448,7 @@ export interface FileRouteTypes {
     | '/app/automacoes'
     | '/app/configuracoes'
     | '/app/conversas'
+    | '/app/ia'
     | '/app/leads'
     | '/app/perfil'
     | '/app/produtos'
@@ -460,6 +480,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/admin/assinaturas'
     | '/admin/configuracoes'
+    | '/admin/ia'
     | '/admin/notificacoes'
     | '/admin/suporte'
     | '/admin/usuarios'
@@ -469,6 +490,7 @@ export interface FileRouteTypes {
     | '/app/automacoes'
     | '/app/configuracoes'
     | '/app/conversas'
+    | '/app/ia'
     | '/app/leads'
     | '/app/perfil'
     | '/app/produtos'
@@ -503,6 +525,7 @@ export interface FileRouteTypes {
     | '/auth/callback'
     | '/_authenticated/admin/assinaturas'
     | '/_authenticated/admin/configuracoes'
+    | '/_authenticated/admin/ia'
     | '/_authenticated/admin/notificacoes'
     | '/_authenticated/admin/suporte'
     | '/_authenticated/admin/usuarios'
@@ -512,6 +535,7 @@ export interface FileRouteTypes {
     | '/_authenticated/app/automacoes'
     | '/_authenticated/app/configuracoes'
     | '/_authenticated/app/conversas'
+    | '/_authenticated/app/ia'
     | '/_authenticated/app/leads'
     | '/_authenticated/app/perfil'
     | '/_authenticated/app/produtos'
@@ -698,6 +722,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminConfiguracoesRouteImport
       parentRoute: typeof AuthenticatedAdminRoute
     }
+    '/_authenticated/admin/ia': {
+      id: '/_authenticated/admin/ia'
+      path: '/ia'
+      fullPath: '/admin/ia'
+      preLoaderRoute: typeof AuthenticatedAdminIaRouteImport
+      parentRoute: typeof AuthenticatedAdminRoute
+    }
     '/_authenticated/admin/notificacoes': {
       id: '/_authenticated/admin/notificacoes'
       path: '/notificacoes'
@@ -766,6 +797,13 @@ declare module '@tanstack/react-router' {
       path: '/conversas'
       fullPath: '/app/conversas'
       preLoaderRoute: typeof AuthenticatedAppConversasRouteImport
+      parentRoute: typeof AuthenticatedAppRoute
+    }
+    '/_authenticated/app/ia': {
+      id: '/_authenticated/app/ia'
+      path: '/ia'
+      fullPath: '/app/ia'
+      preLoaderRoute: typeof AuthenticatedAppIaRouteImport
       parentRoute: typeof AuthenticatedAppRoute
     }
     '/_authenticated/app/leads': {
@@ -844,6 +882,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedAdminRouteChildren {
   AuthenticatedAdminAssinaturasRoute: typeof AuthenticatedAdminAssinaturasRoute
   AuthenticatedAdminConfiguracoesRoute: typeof AuthenticatedAdminConfiguracoesRoute
+  AuthenticatedAdminIaRoute: typeof AuthenticatedAdminIaRoute
   AuthenticatedAdminNotificacoesRoute: typeof AuthenticatedAdminNotificacoesRoute
   AuthenticatedAdminSuporteRoute: typeof AuthenticatedAdminSuporteRoute
   AuthenticatedAdminUsuariosRoute: typeof AuthenticatedAdminUsuariosRoute
@@ -854,6 +893,7 @@ interface AuthenticatedAdminRouteChildren {
 const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
   AuthenticatedAdminAssinaturasRoute: AuthenticatedAdminAssinaturasRoute,
   AuthenticatedAdminConfiguracoesRoute: AuthenticatedAdminConfiguracoesRoute,
+  AuthenticatedAdminIaRoute: AuthenticatedAdminIaRoute,
   AuthenticatedAdminNotificacoesRoute: AuthenticatedAdminNotificacoesRoute,
   AuthenticatedAdminSuporteRoute: AuthenticatedAdminSuporteRoute,
   AuthenticatedAdminUsuariosRoute: AuthenticatedAdminUsuariosRoute,
@@ -870,6 +910,7 @@ interface AuthenticatedAppRouteChildren {
   AuthenticatedAppAutomacoesRoute: typeof AuthenticatedAppAutomacoesRoute
   AuthenticatedAppConfiguracoesRoute: typeof AuthenticatedAppConfiguracoesRoute
   AuthenticatedAppConversasRoute: typeof AuthenticatedAppConversasRoute
+  AuthenticatedAppIaRoute: typeof AuthenticatedAppIaRoute
   AuthenticatedAppLeadsRoute: typeof AuthenticatedAppLeadsRoute
   AuthenticatedAppPerfilRoute: typeof AuthenticatedAppPerfilRoute
   AuthenticatedAppProdutosRoute: typeof AuthenticatedAppProdutosRoute
@@ -884,6 +925,7 @@ const AuthenticatedAppRouteChildren: AuthenticatedAppRouteChildren = {
   AuthenticatedAppAutomacoesRoute: AuthenticatedAppAutomacoesRoute,
   AuthenticatedAppConfiguracoesRoute: AuthenticatedAppConfiguracoesRoute,
   AuthenticatedAppConversasRoute: AuthenticatedAppConversasRoute,
+  AuthenticatedAppIaRoute: AuthenticatedAppIaRoute,
   AuthenticatedAppLeadsRoute: AuthenticatedAppLeadsRoute,
   AuthenticatedAppPerfilRoute: AuthenticatedAppPerfilRoute,
   AuthenticatedAppProdutosRoute: AuthenticatedAppProdutosRoute,
