@@ -89,14 +89,14 @@ export async function runPeriodicNotices(organizationId: string) {
     }
     if (["trial", "active"].includes(effectiveSubscriptionStatus(sub))) {
       const ent = await getEntitlements(organizationId);
-      const limit = ent.limits["conversas_mes"];
-      const used = ent.usage["conversas_mes"] ?? 0;
+      const limit = ent.limits["mensagens_ia"];
+      const used = ent.usage["mensagens_ia"] ?? 0;
       if (limit && limit > 0 && used >= limit * 0.8) {
         const reached = used >= limit;
         await notifyOrganization(organizationId, {
           type: reached ? "usage_limit_reached" : "usage_near_limit",
-          title: reached ? "Limite de uso atingido" : "Limite de conversas próximo",
-          message: `Você usou ${used} de ${limit} conversas este mês.`,
+          title: reached ? "Limite de uso atingido" : "Limite de mensagens de IA próximo",
+          message: `Você usou ${used} de ${limit} mensagens de IA este mês.`,
           link: "/app/assinatura",
           entityType: "usage",
           entityId: `${organizationId}:${reached ? "reached" : "near"}:${month}`,

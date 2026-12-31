@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { AdminAiSummary } from "@/components/app/ai-summary";
 import { ErrorState, LoadingState, PageHeader } from "@/components/app/states";
 import { getAdminMetrics } from "@/lib/admin-panel.functions";
 import { formatBRL } from "@/lib/format";
@@ -66,6 +67,8 @@ function AdminOverview() {
         title="Visão geral"
         description="Números reais das contas, testes e assinaturas da plataforma."
       />
+
+      <AdminAiSummary />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card label="Total de usuários" value={String(totals.users)} />

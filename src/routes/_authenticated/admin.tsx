@@ -16,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/admin")({
 
 const items = [
   { to: "/admin", label: "Visão geral", icon: LayoutDashboard },
+  { to: "/admin/ia", label: "Consumo de IA", icon: LayoutDashboard },
   { to: "/admin/usuarios", label: "Usuários", icon: Users },
   { to: "/admin/assinaturas", label: "Assinaturas", icon: CreditCard },
   { to: "/admin/webhooks", label: "Webhooks", icon: Webhook },

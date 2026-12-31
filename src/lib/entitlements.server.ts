@@ -46,9 +46,19 @@ export async function getEntitlements(organizationId: string): Promise<Entitleme
     ...((plan?.limits ?? {}) as Record<string, number>),
     ...((grant?.custom_limits ?? {}) as Record<string, number>),
   };
+  // Assinantes anuais têm cota mensal própria; liberação manual do admin prevalece.
+  if (!grant) {
+    const { data: sub } = await supabaseAdmin
+      .from("subscriptions")
+      .select("billing_period")
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (sub && sub.billing_period !== "monthly" && limits["mensagens_ia_anual"] != null)
+      limits["mensagens_ia"] = limits["mensagens_ia_anual"];
+  }
   const capabilities = Array.isArray(plan?.capabilities) ? (plan?.capabilities as string[]) : [];
 
-  const [agents, products, connections, members, automations, conversations] = await Promise.all([
+  const [agents, products, connections, members, automations, aiUsage] = await Promise.all([
     supabaseAdmin
       .from("ai_agents")
       .select("id", { count: "exact", head: true })
@@ -70,11 +80,7 @@ export async function getEntitlements(organizationId: string): Promise<Entitleme
       .from("automations")
       .select("id", { count: "exact", head: true })
       .eq("organization_id", organizationId),
-    supabaseAdmin
-      .from("conversations")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", organizationId)
-      .gte("created_at", monthStart()),
+    supabaseAdmin.rpc("ai_usage" as never, { _month: monthStart().slice(0, 10) } as never),
   ]);
 
   return {
@@ -88,7 +94,11 @@ export async function getEntitlements(organizationId: string): Promise<Entitleme
       conexoes_whatsapp: connections.count ?? 0,
       membros: members.count ?? 0,
       automacoes: automations.count ?? 0,
-      conversas_mes: conversations.count ?? 0,
+      mensagens_ia: Number(
+        ((aiUsage.data ?? []) as { organization_id: string; total: number }[]).find(
+          (row) => row.organization_id === organizationId,
+        )?.total ?? 0,
+      ),
     },
   };
 }
