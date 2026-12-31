@@ -127,6 +127,13 @@
       "when": 1797830659784,
       "tag": "0018_ai_message_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797830660784,
+      "tag": "0019_plan_texts",
+      "breakpoints": true
     }
   ]
 }

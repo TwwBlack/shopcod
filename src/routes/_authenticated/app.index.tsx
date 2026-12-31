@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCircle2, Circle } from "lucide-react";
 
+import { ClientAiSummary } from "@/components/app/ai-summary";
 import { AccessBanner } from "@/components/app/access-gate";
 import { PageHeader } from "@/components/app/states";
 import { IntegrationStatusBadge } from "@/components/app/status-badge";
@@ -62,6 +63,8 @@ function DashboardPage() {
       {data.access?.state === "trialing" && trialEnd ? (
         <p className="mb-6 -mt-4 text-xs text-muted-foreground">Teste válido até {trialEnd}.</p>
       ) : null}
+
+      <ClientAiSummary organizationId={data.organization.id} />
 
       <section className="mb-8 rounded-xl border border-border bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
