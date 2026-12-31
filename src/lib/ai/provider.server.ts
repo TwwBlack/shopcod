@@ -25,8 +25,8 @@ export class AIProviderNotConfiguredError extends Error {
   }
 }
 
-const TEXT_MODEL = "gpt-6.1-sol";
-const TRANSCRIPTION_MODEL = "gpt-transcribe";
+const TEXT_MODEL = "gpt-4o-mini";
+const TRANSCRIPTION_MODEL = "gpt-4o-mini-transcribe";
 
 export function aiProviderStatus() {
   return process.env["OPENAI_API_KEY"]
