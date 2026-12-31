@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       ai_agents: {
         Row: {
+          limit_reached_message: string | null;
           adaptive_enabled: boolean
           avatar_url: string | null
           created_at: string
@@ -33,6 +34,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          limit_reached_message?: string | null;
           adaptive_enabled?: boolean
           avatar_url?: string | null
           created_at?: string
@@ -49,6 +51,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          limit_reached_message?: string | null;
           adaptive_enabled?: boolean
           avatar_url?: string | null
           created_at?: string
@@ -438,6 +441,7 @@ export type Database = {
       }
       conversations: {
         Row: {
+          limit_notice_at: string | null;
           agent_id: string | null
           channel: string
           communication_preferences: NonNullable<Json>
@@ -457,6 +461,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          limit_notice_at?: string | null;
           agent_id?: string | null
           channel?: string
           communication_preferences?: NonNullable<Json>
@@ -475,6 +480,7 @@ export type Database = {
           title?: string | null
         }
         Update: {
+          limit_notice_at?: string | null;
           agent_id?: string | null
           channel?: string
           communication_preferences?: NonNullable<Json>

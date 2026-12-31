@@ -1,5 +1,5 @@
-update public.plans set limits = (limits - 'conversas_mes') || jsonb_build_object('mensagens_ia', v.n, 'mensagens_ia_anual', v.n)
-from (select code, (array[5000,10000,20000])[row_number() over (order by sort_order)] n from public.plans where is_active) v
+update public.plans set limits = limits || jsonb_build_object('mensagens_ia', v.n, 'mensagens_ia_anual', v.n)
+from (select code, (array[200,500,1000])[row_number() over (order by sort_order)] n from public.plans where is_active) v
 where plans.code = v.code and v.n is not null;
 --> statement-breakpoint
 alter table public.organizations add column if not exists ai_limit_message text;

@@ -15,7 +15,7 @@ export type SellerMessageInput = {
 };
 
 export type SellerMessageResult = {
-  status: "ok" | "human" | "duplicate";
+  status: "ok" | "human" | "duplicate" | "limit_reached";
   reply: string | null;
   incomingMessageId: string | null;
   transcription?: string;
@@ -78,6 +78,10 @@ Não infira dados pessoais, não rotule personalidade e não invente nada. Escre
       content: `Resumo anterior:\n${conversation.summary ?? "Ainda não existe."}\n\nMensagens recentes:\n${transcript}`,
     },
   ]);
+
+  await supabaseAdmin
+    .from("usage_records")
+    .insert({ organization_id: organizationId, metric: "ai_resumos", quantity: 1 });
 
   await supabaseAdmin
     .from("conversations")
