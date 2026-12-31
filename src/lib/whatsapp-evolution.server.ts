@@ -37,7 +37,7 @@ function getConfig() {
 function webhookUrl() {
   return (
     process.env["EVOLUTION_WEBHOOK_URL"] ??
-    "https://shopcod.lovable.app/api/public/webhooks/evolution"
+    "https://iavendra.com.br/api/public/webhooks/evolution"
   );
 }
 

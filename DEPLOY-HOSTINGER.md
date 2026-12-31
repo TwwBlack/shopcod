@@ -4,7 +4,7 @@ Este projeto nao e um site estatico. Ele usa TanStack Start e precisa ser public
 
 ## Antes de publicar
 
-1. A configuração de domínio está pausada temporariamente; o ambiente atual usa `shopcod.lovable.app`.
+1. A configuração de domínio está pausada temporariamente; o ambiente atual usa `iavendra.com.br`.
 2. Crie uma aplicacao Node.js no painel da Hostinger.
 3. Envie o conteudo deste pacote para o diretorio da aplicacao.
 4. Instale uma versao de Node compativel com o projeto e execute `npm install` ou `bun install --frozen-lockfile`.
@@ -20,7 +20,7 @@ O diretorio de entrada da aplicacao deve ser a pasta que contem `package.json` e
 Depois de iniciar ou reiniciar a aplicacao, teste:
 
 ```bash
-curl -i -X POST https://shopcod.lovable.app/api/public/webhooks/cakto \
+curl -i -X POST https://iavendra.com.br/api/public/webhooks/cakto \
   -H 'Content-Type: application/json' \
   --data '{}'
 ```
@@ -32,7 +32,7 @@ Um `404` do LiteSpeed significa que o dominio ainda nao esta chegando na aplicac
 Configure no painel da Cakto:
 
 ```text
-https://shopcod.lovable.app/api/public/webhooks/cakto
+https://iavendra.com.br/api/public/webhooks/cakto
 ```
 
 Configure tambem `CAKTO_WEBHOOK_SECRET` no ambiente de producao. O endpoint espera `POST`, `X-Cakto-Timestamp` e `X-Cakto-Signature`.

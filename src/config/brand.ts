@@ -7,8 +7,8 @@ export const brand = {
   ctaSecondary: "Ver como funciona",
   company: "Vendra Tecnologia",
   supportEmail: "contato@shopcod.com.br",
-  domainNote: "shopcod.lovable.app",
-  siteUrl: "https://shopcod.lovable.app",
+  domainNote: "iavendra.com.br",
+  siteUrl: "https://iavendra.com.br",
 } as const;
 
 export const personalities = [

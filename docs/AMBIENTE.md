@@ -33,7 +33,7 @@ A troca de provedor acontece só em `src/lib/ai/provider.server.ts`.
 | `EVOLUTION_WEBHOOK_SECRET` | sim | Segredo enviado no header da webhook. |
 | `EVOLUTION_WEBHOOK_URL` | não | URL pública alternativa; o padrão usa o domínio oficial. |
 
-Webhook: `POST https://shopcod.lovable.app/api/public/webhooks/evolution`.
+Webhook: `POST https://iavendra.com.br/api/public/webhooks/evolution`.
 As instâncias são criadas por organização e o QR Code é fornecido pela Evolution API.
 Esta integração usa WhatsApp Web/Baileys e não é a API oficial da Meta.
 
@@ -47,7 +47,7 @@ Esta integração usa WhatsApp Web/Baileys e não é a API oficial da Meta.
 | `CAKTO_API_BASE_URL` | não | Endereço base alternativo da API. |
 | `CAKTO_OAUTH_TOKEN_URL` | não | Endpoint de token alternativo. |
 
-Webhook: `POST https://shopcod.lovable.app/api/public/webhooks/cakto`.
+Webhook: `POST https://iavendra.com.br/api/public/webhooks/cakto`.
 O handler valida `X-Cakto-Timestamp` e `X-Cakto-Signature` sobre o corpo cru da requisição.
 Sem as credenciais, o checkout responde "não configurado" e nenhuma cobrança é simulada.
 
