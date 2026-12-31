@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
+import { authenticateVendraCron } from "@/integrations/supabase/cron-auth-vendra";
 
 /** Optional daily job: runs periodic notices for every organization. */
 export const Route = createFileRoute("/api/public/cron/notifications")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const denied = await authenticateCronRequest(request);
+        const denied = await authenticateVendraCron(request);
         if (denied) return denied;
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
         const { runPeriodicNotices } = await import("@/lib/periodic-notices.server");
