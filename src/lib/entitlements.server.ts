@@ -50,11 +50,12 @@ export async function getEntitlements(organizationId: string): Promise<Entitleme
   if (!grant) {
     const { data: sub } = await supabaseAdmin
       .from("subscriptions")
-      .select("billing_period")
+      .select("billing_period, status")
       .eq("organization_id", organizationId)
       .maybeSingle();
     if (sub && sub.billing_period !== "monthly" && limits["mensagens_ia_anual"] != null)
       limits["mensagens_ia"] = limits["mensagens_ia_anual"];
+    if (sub?.status === "trial") limits["mensagens_ia"] = Math.min(limits["mensagens_ia"] ?? 50, 50);
   }
   const capabilities = Array.isArray(plan?.capabilities) ? (plan?.capabilities as string[]) : [];
 

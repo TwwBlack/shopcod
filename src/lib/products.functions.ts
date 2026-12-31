@@ -214,10 +214,17 @@ export const extractMenuProducts = createServerFn({ method: "POST" })
       if (size > 5 * 1024 * 1024) throw new Error("Cada foto deve ter no máximo 5 MB.");
     }
 
+    const { getEntitlements } = await import("@/lib/entitlements.server");
+    const ent = await getEntitlements(data.organizationId);
+    const max = ent.limits["mensagens_ia"];
+    if (max != null && (ent.usage["mensagens_ia"] ?? 0) + data.images.length > max)
+      throw new Error("Suas mensagens de IA deste mês acabaram. Faça upgrade do plano.");
     const { generateVisionJson, AIProviderNotConfiguredError } = await import("@/lib/ai/provider.server");
     let result: Awaited<ReturnType<typeof generateVisionJson>>;
     try {
       result = await generateVisionJson(MENU_PROMPT, data.images);
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("usage_records").insert({ organization_id: data.organizationId, metric: "ai_respostas", quantity: data.images.length });
     } catch (e) {
       if (e instanceof AIProviderNotConfiguredError)
         throw new Error("A leitura por IA ainda não está ativada na plataforma. Fale com o suporte.");
