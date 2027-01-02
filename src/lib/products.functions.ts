@@ -36,6 +36,16 @@ const productSchema = z.object({
   price_cents: z.number().int().min(0).max(100000000),
   promo_price_cents: z.number().int().min(0).max(100000000).nullable().default(null),
   payment_link: z.string().url().max(500).nullable().default(null),
+  price_options: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1, "Dê um nome para cada opção.").max(60),
+        price_cents: z.number().int().min(1, "Informe o preço de cada opção.").max(100000000),
+        payment_link: z.string().url("Link de pagamento inválido.").max(500).nullable(),
+      }),
+    )
+    .max(10)
+    .default([]),
   sku: z.string().max(60).nullable().default(null),
   image_url: mediaUrlSchema.nullable().default(null),
   category: z.string().max(60).nullable().default(null),
@@ -49,6 +59,11 @@ export const saveProduct = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => productSchema.parse(data))
   .handler(async ({ data, context }) => {
     const { id, organizationId, ...fields } = data;
+    // Com opções, o preço principal passa a ser o menor delas e não há promoção geral.
+    if (fields.price_options.length) {
+      fields.price_cents = Math.min(...fields.price_options.map((option) => option.price_cents));
+      fields.promo_price_cents = null;
+    }
 
     const { requireActiveAccess } = await import("@/lib/access.server");
     await requireActiveAccess(organizationId);

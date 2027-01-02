@@ -975,6 +975,7 @@ export type Database = {
           organization_id: string
           payment_link: string | null
           price_cents: number
+          price_options: Json
           promo_price_cents: number | null
           sku: string | null
           status: Database["public"]["Enums"]["product_status"]
@@ -993,6 +994,7 @@ export type Database = {
           organization_id: string
           payment_link?: string | null
           price_cents?: number
+          price_options?: Json
           promo_price_cents?: number | null
           sku?: string | null
           status?: Database["public"]["Enums"]["product_status"]
@@ -1010,6 +1012,7 @@ export type Database = {
           organization_id?: string
           payment_link?: string | null
           price_cents?: number
+          price_options?: Json
           promo_price_cents?: number | null
           sku?: string | null
           status?: Database["public"]["Enums"]["product_status"]

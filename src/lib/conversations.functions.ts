@@ -176,22 +176,34 @@ export const sendHumanMessage = createServerFn({ method: "POST" })
       .eq("organization_id", data.organizationId)
       .maybeSingle();
     if (!conversation) throw new Error("Conversa não encontrada.");
+    // Grava antes de enviar, para o aviso do WhatsApp reconhecer que é a mesma mensagem.
+    const { data: saved, error } = await context.supabase
+      .from("conversation_messages")
+      .insert({
+        organization_id: data.organizationId,
+        conversation_id: data.conversationId,
+        author: "human",
+        direction: "outgoing",
+        content: data.message,
+        is_simulated: conversation.is_simulation,
+      })
+      .select("id")
+      .single();
+    if (error || !saved) throw new Error("Não conseguimos enviar a mensagem.");
     if (!conversation.is_simulation) {
-      const phone = Array.isArray(conversation.leads)
-        ? conversation.leads[0]?.phone
-        : conversation.leads?.phone;
-      if (!phone) throw new Error("Este lead não possui telefone para receber a mensagem.");
-      const { sendWhatsAppText } = await import("@/lib/whatsapp.server");
-      await sendWhatsAppText(data.organizationId, phone, data.message);
+      try {
+        const phone = Array.isArray(conversation.leads)
+          ? conversation.leads[0]?.phone
+          : conversation.leads?.phone;
+        if (!phone) throw new Error("Este lead não possui telefone para receber a mensagem.");
+        const { sendWhatsAppText } = await import("@/lib/whatsapp.server");
+        await sendWhatsAppText(data.organizationId, phone, data.message);
+      } catch (sendError) {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        await supabaseAdmin.from("conversation_messages").delete().eq("id", saved.id);
+        throw sendError;
+      }
     }
-    const { error } = await context.supabase.from("conversation_messages").insert({
-      organization_id: data.organizationId,
-      conversation_id: data.conversationId,
-      author: "human",
-      content: data.message,
-      is_simulated: conversation.is_simulation,
-    });
-    if (error) throw new Error("Não conseguimos enviar a mensagem.");
     await context.supabase
       .from("conversations")
       .update({ last_message_at: new Date().toISOString() })

@@ -12,3 +12,11 @@ export function evolutionIncoming(payload: EvolutionIncomingPayload) {
  if (!text && !kind) return [];
  return [{id:key.id,from,text,...(kind?{mediaKind:kind}:{}),...(payload.data?.pushName?{profileName:payload.data.pushName}:{})}];
 }
+
+/** Mensagens enviadas pelo próprio número (celular, WhatsApp Web ou o sistema). */
+export function evolutionOutgoing(payload: EvolutionIncomingPayload) {
+  const key = payload.data?.key;
+  if (!key?.fromMe) return [];
+  // Reaproveita as mesmas validações de telefone, grupo e tipo das mensagens recebidas.
+  return evolutionIncoming({ ...payload, data: { ...payload.data, key: { ...key, fromMe: false } } });
+}

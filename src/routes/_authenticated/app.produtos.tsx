@@ -56,6 +56,8 @@ export const Route = createFileRoute("/_authenticated/app/produtos")({
   component: ProductsPage,
 });
 
+type PriceOption = { label: string; price: string; payment_link: string };
+
 type FormState = {
   id?: string;
   name: string;
@@ -63,6 +65,7 @@ type FormState = {
   price: string;
   promo: string;
   payment_link: string;
+  options: PriceOption[];
   category: string;
   image_url: string;
   status: "active" | "draft" | "archived";
@@ -82,6 +85,7 @@ const emptyForm: FormState = {
   price: "",
   promo: "",
   payment_link: "",
+  options: [],
   category: "",
   image_url: "",
   status: "active",
@@ -152,6 +156,11 @@ function ProductsPage() {
           name: form.name,
           description: form.description || null,
           price_cents: toCents(form.price),
+          price_options: form.options.map((option) => ({
+            label: option.label,
+            price_cents: toCents(option.price),
+            payment_link: option.payment_link || null,
+          })),
           promo_price_cents: form.promo ? toCents(form.promo) : null,
           payment_link: form.payment_link || null,
           category: form.category || null,
@@ -321,9 +330,13 @@ function ProductsPage() {
                       ) : null}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {product.promo_price_cents
-                        ? `${formatBRL(product.promo_price_cents)} (de ${formatBRL(product.price_cents)})`
-                        : formatBRL(product.price_cents)}
+                      {Array.isArray(product.price_options) && product.price_options.length
+                        ? (product.price_options as { label: string; price_cents: number }[])
+                            .map((option) => `${option.label}: ${formatBRL(option.price_cents)}`)
+                            .join(" · ")
+                        : product.promo_price_cents
+                          ? `${formatBRL(product.promo_price_cents)} (de ${formatBRL(product.price_cents)})`
+                          : formatBRL(product.price_cents)}
                     </p>
                   </div>
                 </div>
@@ -346,6 +359,18 @@ function ProductsPage() {
                           ? String(product.promo_price_cents / 100).replace(".", ",")
                           : "",
                         payment_link: product.payment_link ?? "",
+                        options: (Array.isArray(product.price_options)
+                          ? (product.price_options as {
+                              label: string;
+                              price_cents: number;
+                              payment_link: string | null;
+                            }[])
+                          : []
+                        ).map((option) => ({
+                          label: option.label,
+                          price: String(option.price_cents / 100).replace(".", ","),
+                          payment_link: option.payment_link ?? "",
+                        })),
                         category: product.category ?? "",
                         image_url: product.image_url ?? "",
                         status: product.status,
@@ -543,6 +568,8 @@ function ProductsPage() {
                 onChange={(event) => setForm({ ...form, description: event.target.value })}
               />
             </div>
+            {form.options.length === 0 ? (
+              <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="price">Preço (R$)</Label>
@@ -572,6 +599,76 @@ function ProductsPage() {
                 onChange={(event) => setForm({ ...form, payment_link: event.target.value })}
                 placeholder="https://"
               />
+            </div>
+              </>
+            ) : null}
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <div>
+                <p className="text-sm font-medium">Vários preços (planos, tamanhos, versões)</p>
+                <p className="text-xs text-muted-foreground">
+                  Ex.: Start 49,90, Pro 99,90, Scale 199,90. Ao adicionar, o preço único deixa de valer.
+                </p>
+              </div>
+              {form.options.map((option, index) => {
+                const update = (patch: Partial<PriceOption>) =>
+                  setForm((current) => ({
+                    ...current,
+                    options: current.options.map((item, i) =>
+                      i === index ? { ...item, ...patch } : item,
+                    ),
+                  }));
+                return (
+                  <div key={index} className="space-y-2 rounded-md border border-border p-2">
+                    <Input
+                      aria-label="Nome da opção"
+                      placeholder="Nome (ex.: Pro)"
+                      value={option.label}
+                      onChange={(event) => update({ label: event.target.value })}
+                    />
+                    <Input
+                      aria-label="Preço da opção"
+                      inputMode="decimal"
+                      placeholder="Preço (ex.: 99,90)"
+                      value={option.price}
+                      onChange={(event) => update({ price: event.target.value })}
+                    />
+                    <Input
+                      aria-label="Link de pagamento da opção"
+                      placeholder="Link de pagamento (opcional)"
+                      value={option.payment_link}
+                      onChange={(event) => update({ payment_link: event.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          options: current.options.filter((_, i) => i !== index),
+                        }))
+                      }
+                    >
+                      Remover opção
+                    </Button>
+                  </div>
+                );
+              })}
+              {form.options.length < 10 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setForm((current) => ({
+                      ...current,
+                      options: [...current.options, { label: "", price: "", payment_link: "" }],
+                    }))
+                  }
+                >
+                  Adicionar opção de preço
+                </Button>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="category">Categoria (opcional)</Label>

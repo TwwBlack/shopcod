@@ -276,7 +276,7 @@ async function processClaimedSellerMessage(
       supabaseAdmin
         .from("products")
         .select(
-          "id, name, description, price_cents, promo_price_cents, payment_link, is_available, status, category, extra_info",
+          "id, name, description, price_cents, price_options, promo_price_cents, payment_link, is_available, status, category, extra_info",
         )
         .eq("organization_id", input.organizationId)
         .limit(50),

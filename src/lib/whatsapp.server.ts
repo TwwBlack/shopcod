@@ -62,8 +62,113 @@ export async function sendWhatsAppText(organizationId: string, to: string, text:
   await sendEvolutionText(connection.provider_instance_name, normalizePhone(to), text);
 }
 
+/**
+ * Registra no painel o que a empresa escreveu direto no WhatsApp.
+ * Ignora o eco das mensagens que o próprio sistema enviou.
+ */
+async function recordPhoneMessages(payload: EvolutionWebhookPayload) {
+  const { evolutionOutgoing } = await import("./whatsapp-incoming");
+  const messages = evolutionOutgoing(payload);
+  if (!messages.length || !payload.instance) return 0;
+
+  const { data: connection } = await supabaseAdmin
+    .from("whatsapp_connections")
+    .select("organization_id")
+    .eq("provider", "evolution_api")
+    .eq("provider_instance_name", payload.instance)
+    .maybeSingle();
+  if (!connection?.organization_id) return 0;
+  const organizationId = connection.organization_id;
+
+  let recorded = 0;
+  for (const message of messages) {
+    const { data: known } = await supabaseAdmin
+      .from("conversation_messages")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("external_id", message.id)
+      .maybeSingle();
+    if (known) continue;
+
+    // Só registra conversas com quem já é cliente: contatos pessoais não viram lead.
+    const { data: lead } = await supabaseAdmin
+      .from("leads")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("phone", message.from)
+      .limit(1)
+      .maybeSingle();
+    if (!lead) continue;
+    const { data: conversation } = await supabaseAdmin
+      .from("conversations")
+      .select("id")
+      .eq("organization_id", organizationId)
+      .eq("lead_id", lead.id)
+      .eq("channel", "whatsapp")
+      .eq("is_simulation", false)
+      .order("last_message_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!conversation) continue;
+
+    const content =
+      message.text ||
+      (message.mediaKind === "audio"
+        ? "Áudio enviado pelo WhatsApp."
+        : message.mediaKind === "video"
+          ? "Vídeo enviado pelo WhatsApp."
+          : "Imagem enviada pelo WhatsApp.");
+
+    // Eco de uma resposta da IA ou do painel: mesmo texto, há poucos minutos, ainda sem id.
+    const { data: echo } = await supabaseAdmin
+      .from("conversation_messages")
+      .select("id")
+      .eq("conversation_id", conversation.id)
+      .eq("direction", "outgoing")
+      .eq("content", content)
+      .is("external_id", null)
+      .gte("created_at", new Date(Date.now() - 3 * 60_000).toISOString())
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    if (echo) {
+      await supabaseAdmin
+        .from("conversation_messages")
+        .update({ external_id: message.id })
+        .eq("id", echo.id);
+      continue;
+    }
+
+    const { error } = await supabaseAdmin.from("conversation_messages").insert({
+      organization_id: organizationId,
+      conversation_id: conversation.id,
+      lead_id: lead.id,
+      author: "human",
+      direction: "outgoing",
+      message_type: "text",
+      content,
+      is_simulated: false,
+      external_id: message.id,
+      provider_status: "sent",
+      status_updated_at: new Date().toISOString(),
+    });
+    if (error) continue;
+    // A pessoa assumiu a conversa: a IA para de responder até ser reativada no painel.
+    await supabaseAdmin
+      .from("conversations")
+      .update({ mode: "human", last_message_at: new Date().toISOString() })
+      .eq("id", conversation.id)
+      .eq("organization_id", organizationId);
+    recorded += 1;
+  }
+  return recorded;
+}
+
 export async function processWhatsAppWebhook(payload: WhatsAppWebhookPayload) {
   const evolutionPayload = payload as EvolutionWebhookPayload;
+  if (evolutionPayload.data?.key?.fromMe) {
+    return { processed: await recordPhoneMessages(evolutionPayload) };
+  }
   const messages = evolutionPayload.instance
     ? (await import("./whatsapp-incoming")).evolutionIncoming(evolutionPayload)
     : getIncomingMessages(payload);

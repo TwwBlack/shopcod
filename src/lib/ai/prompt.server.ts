@@ -24,6 +24,7 @@ type Product = {
   name: string;
   description: string | null;
   price_cents: number;
+  price_options?: unknown;
   promo_price_cents: number | null;
   payment_link: string | null;
   is_available: boolean;
@@ -74,13 +75,25 @@ export function buildSystemPrompt(input: {
           const price = product.promo_price_cents
             ? `${money(product.promo_price_cents)} (promocional, de ${money(product.price_cents)})`
             : money(product.price_cents);
+          const options = (
+            Array.isArray(product.price_options) ? product.price_options : []
+          ) as { label: string; price_cents: number; payment_link: string | null }[];
           return [
-            `- ${product.name} — ${price}`,
+            options.length
+              ? `- ${product.name} — tem estas opções de preço:\n${options
+                  .map(
+                    (option) =>
+                      `  * ${option.label}: ${money(option.price_cents)}${option.payment_link ? ` (link de pagamento: ${option.payment_link})` : ""}`,
+                  )
+                  .join("\n")}`
+              : `- ${product.name} — ${price}`,
             product.category ? `  categoria: ${product.category}` : null,
             product.description ? `  descrição: ${product.description}` : null,
             product.extra_info ? `  detalhes: ${product.extra_info.replace(/\n/g, "; ")}` : null,
             `  disponibilidade: ${product.is_available ? "disponível" : "indisponível"}`,
-            product.payment_link ? `  link de pagamento: ${product.payment_link}` : null,
+            product.payment_link && !options.length
+              ? `  link de pagamento: ${product.payment_link}`
+              : null,
           ]
             .filter(Boolean)
             .join("\n");
@@ -125,6 +138,7 @@ COMO CONVERSAR
 - Quando houver link de pagamento e o cliente demonstrar decisão, envie o link.
 
 REGRAS INEGOCIÁVEIS
+- O CATÁLOGO abaixo vale mais que o resumo e as mensagens antigas. Nunca ofereça um produto que não esteja nele, mesmo que tenha sido citado antes na conversa.
 - Nunca invente preço, desconto, prazo de entrega, estoque, garantia ou política.
 - Use apenas as informações abaixo. Se algo não estiver aqui, diga que vai confirmar com a equipe.
 - Nunca confirme pagamento, pedido ou reserva: você não tem acesso a esses sistemas.
